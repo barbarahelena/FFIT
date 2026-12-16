@@ -1,0 +1,24 @@
+[workspace]
+authors = ["Barbara Verhaar <bjh.verhaar@gmail.com>"]
+channels = ["conda-forge"]
+name = "FFIT"
+platforms = ["osx-arm64"]
+version = "0.1.0"
+
+[tasks]
+# 01 and 02 list their inputs and outputs, so pixi skips them when nothing they
+# read has changed and their outputs exist. 03 then reuses the existing fit.
+01-clean-data = { cmd = "Rscript scripts/01_clean_data.R", inputs = ["scripts/01_clean_data.R", "data/*.xlsx"], outputs = ["data/processed/*.csv"], description = "data/ -> data/processed/" }
+02-fit-shared-kel = { cmd = "Rscript scripts/02_fit_shared_kel.R", depends-on = ["01-clean-data"], inputs = ["scripts/02_fit_shared_kel.R", "scripts/assets/*.R", "data/processed/*.csv"], outputs = ["results/01_shared_kel/*.csv", "results/01_shared_kel/plots_individual/*.pdf"], description = "12C fit with one kel per subject -> results/01_shared_kel/" }
+03-group-summary = { cmd = "Rscript scripts/03_group_summary_shared_kel.R", depends-on = ["02-fit-shared-kel"], description = "Donor vs autologous tables and plots -> results/01_shared_kel/group_summary/" }
+pipeline = { depends-on = ["01-clean-data", "02-fit-shared-kel", "03-group-summary"], description = "01, 02 and 03 in order" }
+test-engine = { cmd = "Rscript scripts/assets/tests.R", description = "Regression tests for scripts/assets/" }
+
+[dependencies]
+r-base = ">=4.5.3,<4.6"
+r-tidyverse = ">=2.0.0,<3"
+r-readxl = ">=1.5.0,<2"
+r-desolve = ">=1.42,<2"
+r-ggthemes = ">=6.0.0,<7"
+r-ggpubr = ">=1.0.0,<2"
+r-nlme = ">=3.1,<4"
