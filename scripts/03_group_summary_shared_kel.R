@@ -39,7 +39,6 @@ results <- bind_rows(
   shared %>% transmute(subject_id, visit = "week6",    model = model_i, ka = ka_i, kel = kel_shared, F = F_i,
                        f_delayed = f_delayed_i, t_lag = t_lag_i, r2 = r2_i, kel_at_bound)
 )
-CAPTION <- "Fit with one kel per subject: conditional on a stable kel between visits"
 covariates <- read_csv("data/processed/ffit_covariates.csv", show_col_types = FALSE)
 
 OUT_DIR <- "results/01_shared_kel/group_summary"
@@ -89,7 +88,7 @@ p_vd <- ggplot(vd_data, aes(group, Vd, fill = visit)) +
   scale_fill_manual(values = VISIT_COLORS, labels = VISIT_LABELS, name = NULL) +
   labs(title = "Extracellular fluid volume",
        x = NULL, y = "Vd (L)", shape = "Sex") +
-  theme_Publication() + labs(caption = CAPTION)
+  theme_Publication()
 
 ggsave(file.path(OUT_DIR, "group_vd_boxplot.pdf"), p_vd, width = 6, height = 5, dpi = 150)
 cat("\nSaved", file.path(OUT_DIR, "group_vd_boxplot.pdf"), "\n")
@@ -109,7 +108,7 @@ p_r2 <- ggplot(r2_data, aes(visit, r2, fill = group)) +
   scale_fill_manual(values = GROUP_COLORS, labels = GROUP_LABELS, name = NULL) +
   labs(title = "R2",
        x = NULL, y = expression(R^2)) +
-  theme_Publication() + labs(caption = CAPTION)
+  theme_Publication()
 
 ggsave(file.path(OUT_DIR, "group_r2_boxplot.pdf"), p_r2, width = 7, height = 5, dpi = 150)
 cat("\nSaved", file.path(OUT_DIR, "group_r2_boxplot.pdf"), "\n")
@@ -191,7 +190,7 @@ plot_param_boxplot <- function(param_name) {
      else scale_y_continuous(expand = expansion(mult = c(0.05, 0.15)))) +
     scale_fill_manual(values = VISIT_COLORS, labels = VISIT_LABELS, name = NULL) +
     labs(subtitle = interaction_subtitle(ann), title = PARAM_LABELS[[param_name]], x = NULL, y = NULL) +
-    theme_Publication() + labs(caption = CAPTION)
+    theme_Publication()
 }
 
 for (param_name in c("ka", "F")) {
@@ -240,7 +239,7 @@ if (nrow(two_wave_completed) >= 4) {
     scale_fill_manual(values = GROUP_COLORS, labels = GROUP_LABELS, name = NULL) +
     labs(title = sprintf("Two-wave characteristics by arm (exploratory, n=%d curves)", nrow(two_wave_completed)),
          x = NULL, y = NULL) +
-    theme_Publication() + labs(caption = CAPTION)
+    theme_Publication()
   ggsave(file.path(OUT_DIR, "group_two_wave_boxplot.pdf"), p_two_wave, width = 7, height = 4.5, dpi = 150)
   cat("\nSaved", file.path(OUT_DIR, "group_two_wave_boxplot.pdf"), "\n")
 } else {
@@ -327,7 +326,7 @@ plot_group_curves <- function(stat) {
     scale_fill_manual(values = VISIT_COLORS, labels = VISIT_LABELS, name = NULL) +
     labs(title = paste0(CURVE_STATS[[stat]]$title, ": baseline vs week 6"),
          x = "Time (min)", y = "Concentration (mg/L)") +
-    theme_Publication() + labs(caption = CAPTION)
+    theme_Publication()
 }
 
 for (stat in names(CURVE_STATS)) {
@@ -413,7 +412,7 @@ for (metric in names(METRIC_LABELS)) {
     scale_y_continuous(expand = expansion(mult = c(0.05, 0.15))) +
     scale_fill_manual(values = VISIT_COLORS, labels = VISIT_LABELS, name = NULL) +
     labs(subtitle = interaction_subtitle(ann), title = metric, x = NULL, y = METRIC_LABELS[[metric]]) +
-    theme_Publication() + labs(caption = CAPTION)
+    theme_Publication()
   out_path <- file.path(OUT_DIR, sprintf("group_curve_%s_boxplot.pdf", tolower(metric)))
   ggsave(out_path, p, width = 7, height = 5, dpi = 150)
   cat("\nSaved", out_path, "\n")
