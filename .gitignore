@@ -3,6 +3,7 @@ data/
 
 # Results
 results/
+presentations/
 
 # pixi environments
 .pixi/
