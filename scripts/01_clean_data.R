@@ -2,16 +2,6 @@
 # 01_clean_data.R - raw FFIT data -> tidy data in data/processed/
 # Barbara Verhaar
 #
-# Reads the two wide fructose challenge test (FCT) files and the model metadata
-# and writes ffit_concentrations.csv, ffit_covariates.csv and ffit_constants.csv.
-# FCT1 is the week-0 test (coded `baseline`), FCT2 the week-6 test (coded `week6`);
-# FCT1/FCT2 stays the raw-file vocabulary only.
-#
-# Data quirks this script reports (see docs/pk-model.md, "Data quirks"):
-#   - a missing ECW measurement, filled from the subject's other visit
-#   - ECW values far outside the cohort's mL/kg range
-#   - identical concentrations at 240 and 360 min, which look carried forward
-# All are reported and kept as recorded; none is silently changed.
 # =============================================================================
 
 suppressMessages({
