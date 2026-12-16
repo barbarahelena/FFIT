@@ -1,5 +1,18 @@
-# results
+# Data
+data/
+
+# Results
 results/
 
-# data
-data/
+# pixi environments
+.pixi/
+!.pixi/config.toml
+
+# VSCode
+.vscode/
+
+# Claude
+.claude/
+
+# macOS
+.DS_Store
