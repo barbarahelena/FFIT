@@ -137,9 +137,7 @@ plot_numeric <- function(d, var, tests, ylab, title) {
   pl +
     scale_fill_manual(values = group_colors, labels = group_labels, name = NULL) +
     scale_x_discrete(labels = CAT_LABELS) +
-    labs(title = title, x = NULL, y = ylab,
-         caption = paste("Wilcoxon signed-rank within arm (paired), rank-sum otherwise.",
-                         "Only p < 0.05 is bracketed; every comparison is in the tests table.")) +
+    labs(title = title, x = NULL, y = ylab) +
     theme_Publication() +
     theme(legend.position = "none", axis.text.x = element_text(size = rel(0.6)))
 }
@@ -222,19 +220,25 @@ pc_panels <- bind_rows(
   pc %>% filter(group != "Stool donor"),
   map_dfr(names(VISITS), ~ pc %>% filter(group == "Stool donor") %>% mutate(visit = .x))
 ) %>% mutate(visit = factor(visit, levels = names(VISITS), labels = VISIT_LABELS))
-ann <- beta_kw %>% mutate(visit = factor(names(VISIT_LABELS), levels = names(VISITS), labels = VISIT_LABELS),
-                          label = sprintf("PERMANOVA p = %s", fmt_p(p)))
+# Annotation: the two comparisons these panels are for - the two arms against each other, and
+# the donor-FMT arm against the donors it was meant to come to resemble.
+ann <- imap_dfr(VISIT_LABELS, function(label, v) {
+  arm_vs_arm <- beta_tests %>% filter(group1 == paste0("Autologous_", v), group2 == paste0("Donor_", v))
+  don_vs_fmt <- beta_tests %>% filter(group1 == "Donors", group2 == paste0("Donor_", v))
+  tibble(visit = v,
+         label = sprintf("autologous vs donor FMT: p = %s\ndonors vs donor FMT: p = %s",
+                         fmt_p(arm_vs_arm$p), fmt_p(don_vs_fmt$p)))
+}) %>% mutate(visit = factor(visit, levels = names(VISITS), labels = VISIT_LABELS))
 pcoa_plot <- ggplot(pc_panels, aes(PCo1, PCo2, colour = group, fill = group)) +
   stat_ellipse(geom = "polygon", alpha = 0.15, level = 0.95, linewidth = 0.3) +
   geom_point(size = 2.2, shape = 21, colour = "grey20", alpha = 0.9) +
   geom_text(data = ann, aes(x = Inf, y = Inf, label = label), inherit.aes = FALSE,
-            hjust = 1.05, vjust = 1.5, size = 3) +
+            hjust = 1.03, vjust = 1.2, size = 2.6, lineheight = 1.1) +
   scale_colour_manual(values = group_colors, labels = group_labels, name = NULL) +
   scale_fill_manual(values = group_colors, labels = group_labels, name = NULL) +
   facet_wrap(~ visit) +
   labs(title = "Bray-Curtis PCoA", x = sprintf("PCo1 (%.1f%%)", ev[1]),
-       y = sprintf("PCo2 (%.1f%%)", ev[2]),
-       caption = "One ordination of all samples, split by visit; the donors are the same samples in each panel.") +
+       y = sprintf("PCo2 (%.1f%%)", ev[2])) +
   theme_Publication()
 ggsave(file.path(out_dir, "beta_diversity_pcoa.pdf"), pcoa_plot, width = 13, height = 5.5,
        device = cairo_pdf)
@@ -264,8 +268,7 @@ print(dist_tests %>% mutate(across(where(is.double), ~ signif(.x, 3))), n = Inf)
 
 dist_plot <- plot_numeric(d %>% filter(group != "Stool donor") %>% droplevels(),
                           "dist_to_donors", dist_tests,
-                          "Mean Bray-Curtis distance to the donors", "Distance to the donors") +
-  labs(subtitle = "Lower = more like the stool donors")
+                          "Mean Bray-Curtis distance to the donors", "Distance to the donors")
 ggsave(file.path(out_dir, "beta_distance_to_donors.pdf"), dist_plot, width = 8, height = 6)
 
 # ---- Desulfovibrio detection ---------------------------------------------------------------
@@ -311,8 +314,7 @@ prev_plot <- prev_tab %>%
   scale_x_discrete(labels = CAT_LABELS) +
   scale_y_continuous(limits = c(0, 110), breaks = seq(0, 100, 25)) +
   facet_wrap(~ taxon) +
-  labs(title = "Desulfovibrio detection", x = NULL, y = "Detected (% of subjects)",
-       caption = "Baseline and donors: detected in at least one of up to three stools; weeks 1 and 6: one stool.") +
+  labs(title = "Desulfovibrio detection", x = NULL, y = "Detected (% of subjects)") +
   theme_Publication() +
   theme(legend.position = "none", axis.text.x = element_text(size = rel(0.6)),
         strip.text = element_text(face = "bold.italic"))

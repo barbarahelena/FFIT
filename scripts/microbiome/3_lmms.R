@@ -123,8 +123,7 @@ plot_lmm <- function(y, lab) {
     scale_colour_manual(values = group_colors, labels = group_labels, name = NULL) +
     scale_x_continuous(breaks = WEEKS) +
     labs(title = lab, subtitle = sprintf("LMM arm x week: p = %s", fmt_p(p_int)),
-         x = "Week", y = lab,
-         caption = "Mean \u00b1 SE; dashed: donor mean; stars: difference in change from week 0, FDR q.") +
+         x = "Week", y = lab) +
     theme_Publication()
 }
 lmm_plots <- imap(OUTCOMES, ~ plot_lmm(.y, .x))
@@ -141,8 +140,7 @@ prev_plot <- ggplot(prev_time, aes(week, pct, colour = arm)) +
   geom_text(aes(label = paste0(n_present, "/", n)), vjust = -0.8, size = 2.8, show.legend = FALSE) +
   scale_colour_manual(values = group_colors, labels = group_labels, name = NULL) +
   scale_x_continuous(breaks = WEEKS) + scale_y_continuous(limits = c(0, 105)) +
-  labs(title = "D. piger detection over time", x = "Week", y = "Detected (% of participants)",
-       caption = "Week 0: detected in at least one of up to three stools; other weeks: one stool.") +
+  labs(title = "D. piger detection over time", x = "Week", y = "Detected (% of participants)") +
   theme_Publication() + theme(plot.title = element_text(face = "bold.italic"))
 ggsave(file.path(out_dir, "dpiger_detection_over_time.pdf"), prev_plot, width = 6, height = 5)
 
@@ -188,7 +186,7 @@ top_plot <- ggplot(msd, aes(week, mean, colour = arm, group = arm)) +
   scale_x_continuous(breaks = WEEKS) +
   facet_wrap(~ species, scales = "free_y", nrow = 2, labeller = as_labeller(facet_lab)) +
   labs(title = "Species with the smallest LMM arm x week p-values", x = "Week",
-       y = "log10(relative abundance, %)", caption = "Mean \u00b1 SE per arm; q: BH across species.") +
+       y = "log10(relative abundance, %)") +
   theme_Publication() + theme(strip.text = element_text(size = 8, face = "bold.italic"))
 ggsave(file.path(out_dir, "lmm_species_top10_lineplots.pdf"), top_plot, width = 16, height = 8, device = cairo_pdf)
 

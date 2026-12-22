@@ -248,8 +248,7 @@ p_time <- ggplot(msd, aes(week, mean, colour = arm, group = arm)) +
   scale_y_continuous(limits = c(0, 1)) +
   facet_wrap(~ reference, labeller = as_labeller(REF_LABELS)) +
   labs(title = "Strain sharing over time",
-       x = "Week", y = "Strain sharing rate (shared / comparable SGBs)",
-       caption = "Mean \u00b1 SE per arm; points are participant-weeks. Week 0 is before FMT.") +
+       x = "Week", y = "Strain sharing rate (shared / comparable SGBs)") +
   theme_Publication()
 ggsave(file.path(out_dir, "sharing_over_time.pdf"), p_time, width = 11, height = 8, device = cairo_pdf)
 
@@ -277,7 +276,7 @@ p_hm <- ggplot(hm, aes(donor, subject, fill = rate)) +
   facet_grid(arm ~ ., scales = "free_y", space = "free_y",
              labeller = as_labeller(group_labels)) +
   labs(title = "Strain sharing between participants (weeks 1-6) and each donor",
-       x = "Donor", y = NULL, caption = "x marks the assigned donor (see donor_assignment.csv).") +
+       x = "Donor", y = NULL) +
   theme_Publication() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1), legend.position = "right",
         legend.direction = "vertical", legend.key.size = unit(0.5, "cm"))
@@ -321,10 +320,7 @@ p_origin <- ggplot(origin_summary, aes(factor(week), pct, fill = origin)) +
   scale_fill_manual(values = ORIGIN_COLORS, name = NULL) +
   facet_wrap(~ arm, labeller = as_labeller(group_labels)) +
   labs(title = "Where each participant's strains came from",
-       x = "Week", y = "% of comparable SGBs",
-       caption = paste("SGBs comparable with both the administered material and the participant's",
-                       "own baseline. In the autologous arm the material is their own stool, so",
-                       "'from the material only' is not engraftment there.")) +
+       x = "Week", y = "% of comparable SGBs") +
   theme_Publication() +
   theme(legend.position = "bottom")
 ggsave(file.path(out_dir, "strain_origin.pdf"), p_origin, width = 11, height = 6, device = cairo_pdf)
