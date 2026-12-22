@@ -13,7 +13,7 @@
 # BH-adjusted q-values are computed across the eight pairwise comparisons of each outcome.
 #
 # Input : data/processed/microbiome/ (1_datacleaning.R)
-# Output: results/microbiome/2_cross_sectional/
+# Output: results/microbiome/cross_sectional/
 # =============================================================================
 
 suppressPackageStartupMessages({
@@ -22,7 +22,7 @@ suppressPackageStartupMessages({
   library(ggthemes)
 })
 source("scripts/assets/theme_publication.R")
-out_dir <- "results/microbiome/2_cross_sectional"
+out_dir <- "results/microbiome/cross_sectional"
 desulfo_vars   <- c("Desulfovibrio_piger", "Desulfovibrio_fairfieldensis", "Desulfovibrio_total")
 desulfo_labels <- c(Desulfovibrio_piger = "D. piger", Desulfovibrio_fairfieldensis = "D. fairfieldensis",
                     Desulfovibrio_total = "Desulfovibrio (genus total)")

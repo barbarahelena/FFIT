@@ -95,7 +95,7 @@ Species-level MetaPhlAn profiles from `scripts/microbiome/run_pipelines/FFIT_mic
 | Script | What it does | Output |
 |---|---|---|
 | `1_datacleaning.R` | averages the week-0 stools per participant and the stools per donor; richness and Shannon are computed per stool and then averaged, abundances are averaged | `data/processed/microbiome/` |
-| `2_cross_sectional.R` | richness, Shannon and Desulfovibrio (abundance and detection) in donors and in each arm at baseline and week 6 | `results/microbiome/2_cross_sectional/` |
+| `2_cross_sectional.R` | richness, Shannon and Desulfovibrio (abundance and detection) in donors and in each arm at baseline and week 6 | `results/microbiome/cross_sectional/` |
 | `3_lmms.R` | `y ~ arm * week + (1 \| subject)` for richness, Shannon and Desulfovibrio, and per species | `results/microbiome/lmm/` |
 | `4_strainsharing.R` | StrainFlow strain sharing between participants, their FMT material and the donors, over weeks 0-6 | `results/microbiome/strainsharing/` |
 

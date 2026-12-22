@@ -18,7 +18,7 @@ test-engine = { cmd = "Rscript scripts/assets/tests.R", description = "Regressio
 # ---- Microbiome (scripts/microbiome/) ------------------------------------------
 # 1 needs data/processed/ffit_covariates.csv from 01-clean-data for arm and sex.
 mb-1-clean = { cmd = "Rscript scripts/microbiome/1_datacleaning.R", depends-on = ["01-clean-data"], description = "MetaPhlAn tables -> data/processed/microbiome/" }
-mb-2-cross-sectional = { cmd = "Rscript scripts/microbiome/2_cross_sectional.R", depends-on = ["mb-1-clean"], description = "Diversity and Desulfovibrio at baseline and week 6 -> results/microbiome/2_cross_sectional/" }
+mb-2-cross-sectional = { cmd = "Rscript scripts/microbiome/2_cross_sectional.R", depends-on = ["mb-1-clean"], description = "Diversity and Desulfovibrio at baseline and week 6 -> results/microbiome/cross_sectional/" }
 mb-3-lmms = { cmd = "Rscript scripts/microbiome/3_lmms.R", depends-on = ["mb-1-clean"], description = "LMMs for the change over weeks 0-6 -> results/microbiome/lmm/" }
 mb-4-strainsharing = { cmd = "Rscript scripts/microbiome/4_strainsharing.R", depends-on = ["01-clean-data"], description = "Donor / FMT material / participant strain sharing over time -> results/microbiome/strainsharing/" }
 microbiome = { depends-on = ["mb-2-cross-sectional", "mb-3-lmms", "mb-4-strainsharing"], description = "Microbiome: scripts 1-4 in order" }
