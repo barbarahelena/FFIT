@@ -58,18 +58,21 @@ ab   <- readRDS(file.path(raw_dir, "FFIT_sg_abundance.RDS"))
 meta <- readRDS(file.path(raw_dir, "FFIT_sg_metadata.RDS"))
 stopifnot(identical(rownames(ab), meta$SampleID), all(abs(rowSums(ab) - 1) < 1e-6))
 ab <- ab * 100   # proportions -> %
-ab_raw <- ab     # no floor: richness and Shannon are counted on this
+ab_raw <- ab     # no floor: richness, Shannon and Desulfovibrio are read from this
 
 # The floor is applied to each stool, before anything is averaged, and the sample renormalised
-# to 100%. Richness and Shannon are deliberately left on the raw profiles: richness is the count
-# of species detected, so a floor would not clean that outcome up, it would redefine it.
+# to 100%. Two sets of outcomes stay on the raw profiles. Richness and Shannon, because richness
+# is the count of species detected, so a floor would not clean that outcome up, it would redefine
+# it. And Desulfovibrio, because it is a pre-specified target that sits near the floor: flooring
+# it would throw away a third of its detections and turn an abundance question into a
+# detection-limit one.
 n_det_before <- sum(ab > 0); abundance_before <- sum(ab)
 ab[ab < DETECTION_FLOOR] <- 0
+abundance_dropped <- 100 * (1 - sum(ab) / abundance_before)
 ab <- sweep(ab, 1, rowSums(ab), "/") * 100
 cat(sprintf("Detection floor %.2f%%: %.1f%% of detections dropped, holding %.2f%% of the abundance.\n",
-            DETECTION_FLOOR, 100 * (1 - sum(ab > 0) / n_det_before),
-            100 * (1 - sum(ab) / abundance_before)))
-cat("Richness and Shannon are computed without it; everything else uses the floored table.\n")
+            DETECTION_FLOOR, 100 * (1 - sum(ab > 0) / n_det_before), abundance_dropped))
+cat("Richness, Shannon and Desulfovibrio skip it; the per-species tests use the floored table.\n")
 
 cov <- read_csv("data/processed/ffit_covariates.csv", show_col_types = FALSE) %>%
   distinct(subject_id, group, sex) %>%
@@ -92,8 +95,10 @@ ab_raw_s <- ab_raw[samples$SampleID, , drop = FALSE]    # as MetaPhlAn reported 
 samples <- samples %>%
   mutate(richness = rowSums(ab_raw_s > 0),
          shannon  = vegan::diversity(ab_raw_s, index = "shannon"),
-         Desulfovibrio_piger = ab_s[, "Desulfovibrio_piger"],
-         Desulfovibrio_fairfieldensis = ab_s[, "Desulfovibrio_fairfieldensis"],
+         # Desulfovibrio is a pre-specified, low-abundance target, so it is read from the raw
+         # profile: the detection floor would discard a third of the D. piger calls.
+         Desulfovibrio_piger = ab_raw_s[, "Desulfovibrio_piger"],
+         Desulfovibrio_fairfieldensis = ab_raw_s[, "Desulfovibrio_fairfieldensis"],
          Desulfovibrio_total = Desulfovibrio_piger + Desulfovibrio_fairfieldensis)
 
 # ---- Average replicates ---------------------------------------------------------
@@ -112,16 +117,20 @@ meta_avg <- samples %>%
             .groups = "drop") %>%
   arrange(factor(group, levels = group_levels), subject, week)
 
-sums <- rowsum(ab_s, samples$sample_key)
-ab_avg <- sums / as.vector(table(samples$sample_key)[rownames(sums)])
-ab_avg <- ab_avg[meta_avg$sample_key, , drop = FALSE]
+n_rep <- function(m) as.vector(table(samples$sample_key)[rownames(m)])
+avg_by_key <- function(m) {
+  sums <- rowsum(m, samples$sample_key)
+  (sums / n_rep(sums))[meta_avg$sample_key, , drop = FALSE]
+}
+ab_avg     <- avg_by_key(ab_s)       # floored: the matrix the per-species tests run on
+ab_raw_avg <- avg_by_key(ab_raw_s)   # unfloored: Desulfovibrio is read from this
 stopifnot(all(abs(rowSums(ab_avg) - 100) < 1e-6))
 
-# Desulfovibrio from the averaged profile (mean abundance over replicates; present = seen in
-# at least one replicate)
+# Desulfovibrio from the averaged raw profile (mean abundance over replicates; present = seen
+# in at least one replicate)
 meta_avg <- meta_avg %>%
-  mutate(Desulfovibrio_piger = ab_avg[, "Desulfovibrio_piger"],
-         Desulfovibrio_fairfieldensis = ab_avg[, "Desulfovibrio_fairfieldensis"],
+  mutate(Desulfovibrio_piger = ab_raw_avg[, "Desulfovibrio_piger"],
+         Desulfovibrio_fairfieldensis = ab_raw_avg[, "Desulfovibrio_fairfieldensis"],
          Desulfovibrio_total = Desulfovibrio_piger + Desulfovibrio_fairfieldensis,
          across(all_of(desulfo_vars), ~ .x > 0, .names = "{.col}_present"))
 

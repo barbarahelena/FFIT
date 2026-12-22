@@ -35,10 +35,11 @@ desulfo_vars <- c("Desulfovibrio_piger", "Desulfovibrio_fairfieldensis", "Desulf
 group_colors <- c("Stool donor" = "#7570b3", Autologous = "#1b9e77", Donor = "#d95f02")
 group_labels <- c("Stool donor" = "Donors", Autologous = "Autologous FMT", Donor = "Donor FMT")
 fmt_p <- function(p) ifelse(is.na(p), "n/a", ifelse(p < 0.001, "<0.001", sprintf("%.3f", p)))
-# Pseudocount for log10: half the smallest non-zero value
+# Pseudocount for log10 of the Desulfovibrio outcomes, which come from the unfloored profiles
+# and so have no fixed detection limit: half the smallest non-zero value, taken from `ref` (all
+# participant-weeks and donors) so a taxon keeps the same pseudocount whichever subset is
+# plotted or modelled. The species screen uses SPECIES_PC instead.
 half_min_pseudocount <- function(x) min(x[x > 0]) / 2
-# log10(x + pseudocount), the pseudocount taken from `ref` (all participant-weeks and donors), so
-# a species gets the same pseudocount whichever subset is plotted or modelled
 log10_pc <- function(x, ref = x) log10(x + half_min_pseudocount(ref))
 pretty_species <- function(x) str_replace_all(x, "_", " ")
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
@@ -56,7 +57,8 @@ part <- meta %>% filter(role == "participant", !excluded_longitudinal) %>%
   mutate(arm = factor(arm, levels = arm_levels),
          week_f = factor(week, levels = WEEKS),
          subject = factor(subject))
-# log10 with the per-taxon pseudocount from all participant-weeks and donors (as in script 2)
+# log10 with the per-taxon half-min pseudocount from all participant-weeks and donors (script 2
+# does the same), on the unfloored abundances that 1_datacleaning.R writes for Desulfovibrio
 for (v in desulfo_vars) part[[paste0(v, "_log10")]] <- log10_pc(part[[v]], meta[[v]])
 donors <- meta %>% filter(role == "donor")
 for (v in desulfo_vars) donors[[paste0(v, "_log10")]] <- log10_pc(donors[[v]], meta[[v]])
@@ -146,6 +148,13 @@ ab <- abund[as.character(part$sample_key), , drop = FALSE]
 species_filter <- read_csv("data/processed/microbiome/ffit_mb_species_filter.csv", show_col_types = FALSE)
 species <- species_filter$species[species_filter$keep]
 stopifnot(all(species %in% colnames(ab)))
+# One pseudocount for the whole screen rather than a half-min per species: the floored table has
+# a single detection limit, so half of the smallest value it can show is the natural choice, and
+# it keeps the log abundances comparable between species instead of shifting each one by its own
+# rarest observation.
+SPECIES_PC <- min(abund[abund > 0]) / 2
+cat(sprintf("Pseudocount for the species screen: %.4g%% (half the smallest non-zero value)\n",
+            SPECIES_PC))
 cat(sprintf("\nSpecies screen: %d of %d species (see ffit_mb_species_filter.csv)\n",
             length(species), nrow(species_filter)))
 
@@ -155,7 +164,7 @@ cat(sprintf("\nSpecies screen: %d of %d species (see ffit_mb_species_filter.csv)
 # weeks. A species whose arms part early and close again would be missed by the omnibus test
 # but shows up in the per-week contrasts.
 screen_raw <- map_dfr(species, function(s) {
-  d <- part %>% select(subject, arm, week_f) %>% mutate(y = log10_pc(ab[, s], abund[, s]))
+  d <- part %>% select(subject, arm, week_f) %>% mutate(y = log10(ab[, s] + SPECIES_PC))
   fit <- tryCatch(suppressMessages(suppressWarnings(fit_lmm(d, "y"))), error = function(e) NULL)
   if (is.null(fit)) return(tibble(species = s, week = NA_integer_, p_interaction = NA_real_))
   aov <- anova(fit, type = 3)
@@ -199,7 +208,7 @@ print(did_species %>% filter(p_did_fdr < 0.05) %>% count(week, name = "n_species
 # panels, not in the facet strip: the omnibus p at the bottom, and a star at each week whose
 # difference in differences passes FDR within that species.
 top_sp <- head(screen$species, 20)
-lg <- map(top_sp, ~ log10_pc(abund[, .x])) %>% set_names(top_sp) %>% as_tibble() %>%
+lg <- map(top_sp, ~ log10(abund[, .x] + SPECIES_PC)) %>% set_names(top_sp) %>% as_tibble() %>%
   mutate(sample_key = meta$sample_key)
 pdat <- part %>% select(sample_key, arm, week) %>% left_join(lg, by = "sample_key") %>%
   pivot_longer(all_of(top_sp), names_to = "species", values_to = "value") %>%
