@@ -1,6 +1,6 @@
 # Fructose PK model specification (FFIT)
 
-This documents the pharmacokinetic (PK) model of plasma fructose fitted by `scripts/02_fit_shared_kel.R`, the reasoning behind it, and what its output can and cannot be used to claim. The manuscript text is in `docs/methods.md`.
+This documents the pharmacokinetic (PK) model of plasma fructose fitted by `scripts/fructose_modelling/02_fit_shared_kel.R`, the reasoning behind it, and what its output can and cannot be used to claim. The manuscript text is in `docs/methods.md`.
 
 The model is the one developed for the ERIE trial (`~/Documents/ERIE`, `docs/pk-model.md` and `docs/problems-and-fixes.md` there). FFIT uses the same challenge test and the same sampling schedule, so the engine in `scripts/assets/` is a copy, and the settings it carries were chosen and simulation-tested on ERIE. **The simulations have not been rerun with FFIT's own n, noise level and effect sizes.** "Where the settings come from" below says which claims rest on ERIE's evidence and which were checked here.
 

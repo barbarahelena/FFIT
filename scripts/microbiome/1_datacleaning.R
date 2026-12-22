@@ -1,0 +1,137 @@
+# =============================================================================
+# 1_datacleaning.R - FFIT shotgun metagenomics: analysis-ready tables
+#
+# Input  (data/microbiome/, from run_pipelines/FFIT_microbiome_datapreprocessing_21082026.R):
+#   FFIT_sg_abundance.RDS   MetaPhlAn species, samples x species, proportions summing to 1
+#   FFIT_sg_metadata.RDS    sample roles, weeks and replicates parsed from the sample IDs
+# and data/processed/ffit_covariates.csv (fructose 01_clean_data.R) for treatment arm and sex.
+#
+# Output (data/processed/microbiome/):
+#   ffit_mb_meta.csv          one row per participant-week and one per donor: arm, sex, week,
+#                             number of stool replicates, richness, Shannon, Desulfovibrio
+#   ffit_mb_abundance.RDS     % relative abundance, rows matching ffit_mb_meta.csv
+#   ffit_mb_replicates.csv    per-sample diversity and Desulfovibrio before averaging (QC)
+#
+# Averaging of replicates: participants gave up to three stools at week 0 (B1-B3) and donors two
+# or three (B1-B3). Richness and Shannon are computed on each stool and then averaged; the
+# relative abundances are averaged separately. Computing diversity on the averaged profile
+# would count every species seen in any of the three stools and so inflate baseline richness
+# against the single-stool follow-up weeks. FMT material (FM..., UD/HM) is not used here.
+# =============================================================================
+
+suppressPackageStartupMessages({
+  library(tidyverse)
+  library(vegan)
+})
+raw_dir  <- "data/microbiome"
+proc_dir <- "data/processed/microbiome"
+group_levels <- c("Stool donor", "Autologous", "Donor")   # row order of the output
+desulfo_species <- c("Desulfovibrio_piger", "Desulfovibrio_fairfieldensis")
+desulfo_vars    <- c(desulfo_species, "Desulfovibrio_total")   # total: sum of the two
+
+# Samples left out of the longitudinal analyses (3_tcam_prep.R, 7_lmms.R), with the reason.
+# They are kept in the cleaned tables and flagged, so 2_cross_sectional.R and 8_strainsharing.R
+# still see them; drop the flag here to put one back.
+#
+# FF001_WK0: this stool already shares 0.68 of its strains with FF001's donor (DS008), the same
+# level as their post-FMT stools, while every other donor-arm participant sits at the
+# unrelated-donor floor (<= 0.15) before FMT. It matches FF001's own later stools more closely
+# than it matches DS008, so it is FF001's own faeces, not a mislabelled donor sample: it looks
+# like a stool passed after the transplant and labelled week 0. See 8_strainsharing.R and
+# results/microbiome/strainsharing/pre_fmt_donor_sharing_check.csv.
+EXCLUDE_LONGITUDINAL <- c(
+  FF001_WK0 = "carries donor strains at post-FMT level; not a pre-FMT sample"
+)
+dir.create(proc_dir, showWarnings = FALSE, recursive = TRUE)
+
+# ---- Read --------------------------------------------------------------------
+ab   <- readRDS(file.path(raw_dir, "FFIT_sg_abundance.RDS"))
+meta <- readRDS(file.path(raw_dir, "FFIT_sg_metadata.RDS"))
+stopifnot(identical(rownames(ab), meta$SampleID), all(abs(rowSums(ab) - 1) < 1e-6))
+ab <- ab * 100   # proportions -> %
+
+cov <- read_csv("data/processed/ffit_covariates.csv", show_col_types = FALSE) %>%
+  distinct(subject_id, group, sex) %>%
+  mutate(subject = str_replace(subject_id, "^F", "FF"))   # F012 (fructose) = FF012 (microbiome)
+stopifnot(!anyDuplicated(cov$subject))
+
+# ---- Per-sample metrics --------------------------------------------------------
+samples <- meta %>%
+  filter(SampleRole %in% c("participant", "donor")) %>%
+  transmute(SampleID, subject = ID, role = SampleRole, week = Week,
+            replicate = BiologicalReplicate) %>%
+  left_join(cov %>% select(subject, arm = group, sex), by = "subject") %>%
+  mutate(group = if_else(role == "donor", "Stool donor", arm))
+
+missing_arm <- samples %>% filter(role == "participant", is.na(arm)) %>% distinct(subject)
+if (nrow(missing_arm) > 0) stop("No treatment arm for: ", paste(missing_arm$subject, collapse = ", "))
+
+ab_s <- ab[samples$SampleID, , drop = FALSE]
+samples <- samples %>%
+  mutate(richness = rowSums(ab_s > 0),
+         shannon  = vegan::diversity(ab_s, index = "shannon"),
+         Desulfovibrio_piger = ab_s[, "Desulfovibrio_piger"],
+         Desulfovibrio_fairfieldensis = ab_s[, "Desulfovibrio_fairfieldensis"],
+         Desulfovibrio_total = Desulfovibrio_piger + Desulfovibrio_fairfieldensis)
+
+# ---- Average replicates ---------------------------------------------------------
+# Key: one participant-week (FF012_WK0) or one donor (DS019_DON).
+samples <- samples %>%
+  mutate(sample_key = if_else(role == "donor", paste0(subject, "_DON"),
+                              paste0(subject, "_WK", week)))
+
+meta_avg <- samples %>%
+  group_by(sample_key, subject, role, group, arm, sex, week) %>%
+  summarise(n_replicates = n(),
+            richness = mean(richness), shannon = mean(shannon),
+            # fraction of the stools in which each Desulfovibrio was detected: shows whether a
+            # baseline "present" call rests on one of three stools or on all of them
+            across(all_of(desulfo_species), ~ mean(.x > 0), .names = "{.col}_frac_detected"),
+            .groups = "drop") %>%
+  arrange(factor(group, levels = group_levels), subject, week)
+
+sums <- rowsum(ab_s, samples$sample_key)
+ab_avg <- sums / as.vector(table(samples$sample_key)[rownames(sums)])
+ab_avg <- ab_avg[meta_avg$sample_key, , drop = FALSE]
+stopifnot(all(abs(rowSums(ab_avg) - 100) < 1e-6))
+
+# Desulfovibrio from the averaged profile (mean abundance over replicates; present = seen in
+# at least one replicate)
+meta_avg <- meta_avg %>%
+  mutate(Desulfovibrio_piger = ab_avg[, "Desulfovibrio_piger"],
+         Desulfovibrio_fairfieldensis = ab_avg[, "Desulfovibrio_fairfieldensis"],
+         Desulfovibrio_total = Desulfovibrio_piger + Desulfovibrio_fairfieldensis,
+         across(all_of(desulfo_vars), ~ .x > 0, .names = "{.col}_present"))
+
+meta_avg <- meta_avg %>%
+  mutate(excluded_longitudinal = sample_key %in% names(EXCLUDE_LONGITUDINAL),
+         exclusion_reason = unname(EXCLUDE_LONGITUDINAL[sample_key]))
+stopifnot(all(names(EXCLUDE_LONGITUDINAL) %in% meta_avg$sample_key))
+
+# ---- Report ------------------------------------------------------------------------
+cat("\nSamples used (FMT material excluded):", nrow(samples), "\n")
+cat("Analysis units after averaging replicates:", nrow(meta_avg), "\n\n")
+cat("Participants per arm:\n"); print(meta_avg %>% filter(role == "participant") %>% distinct(subject, arm) %>% count(arm))
+cat("\nStool donors:", n_distinct(meta_avg$subject[meta_avg$role == "donor"]), "\n")
+cat("\nParticipant-weeks per arm and week:\n")
+print(meta_avg %>% filter(role == "participant") %>% count(arm, week) %>% pivot_wider(names_from = week, values_from = n))
+
+cat("\nReplicates behind each baseline / donor value:\n")
+print(meta_avg %>% filter(role == "donor" | week == 0) %>% count(group, n_replicates))
+
+all_weeks <- 0:6
+gaps <- meta_avg %>% filter(role == "participant") %>% group_by(subject) %>%
+  summarise(missing_weeks = paste(setdiff(all_weeks, week), collapse = ","), .groups = "drop") %>%
+  filter(missing_weeks != "")
+cat("\nParticipants with missing weeks:\n"); print(gaps)
+
+cat("\nFlagged out of the longitudinal analyses (kept in the tables):\n")
+print(meta_avg %>% filter(excluded_longitudinal) %>% select(sample_key, arm, week, exclusion_reason))
+
+# ---- Save ----------------------------------------------------------------------------
+write_csv(meta_avg, file.path(proc_dir, "ffit_mb_meta.csv"))
+saveRDS(ab_avg, file.path(proc_dir, "ffit_mb_abundance.RDS"))
+write_csv(samples %>% select(SampleID, sample_key, subject, group, week, replicate, richness, shannon,
+                             all_of(desulfo_vars)),
+          file.path(proc_dir, "ffit_mb_replicates.csv"))
+cat("\nWritten to", proc_dir, "\n")

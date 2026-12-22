@@ -13,7 +13,7 @@ suppressMessages({
   library(tibble)
 })
 
-raw_dir <- "data"
+raw_dir <- "data/fructose"
 out_dir <- "data/processed"
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
