@@ -29,6 +29,15 @@ group_levels <- c("Stool donor", "Autologous", "Donor")   # row order of the out
 desulfo_species <- c("Desulfovibrio_piger", "Desulfovibrio_fairfieldensis")
 desulfo_vars    <- c(desulfo_species, "Desulfovibrio_total")   # total: sum of the two
 
+# Detection floor, in % relative abundance: below this a species counts as absent in the
+# abundance table. MetaPhlAn reports trace values that track sequencing depth more than biology:
+# about 15% of all detections, holding well under 1% of the abundance. It does not apply to
+# richness and Shannon, which are counted on the raw profiles.
+DETECTION_FLOOR <- 0.01
+# Species kept for the per-species tests (3_lmms.R): detected in more than this fraction of the
+# participants' baseline samples.
+PREVALENCE_MIN <- 0.20
+
 # Samples left out of the longitudinal analysis (3_lmms.R), with the reason. They are kept in
 # the cleaned tables and flagged, so 2_cross_sectional.R and 4_strainsharing.R still see them;
 # drop the flag here to put one back.
@@ -49,6 +58,18 @@ ab   <- readRDS(file.path(raw_dir, "FFIT_sg_abundance.RDS"))
 meta <- readRDS(file.path(raw_dir, "FFIT_sg_metadata.RDS"))
 stopifnot(identical(rownames(ab), meta$SampleID), all(abs(rowSums(ab) - 1) < 1e-6))
 ab <- ab * 100   # proportions -> %
+ab_raw <- ab     # no floor: richness and Shannon are counted on this
+
+# The floor is applied to each stool, before anything is averaged, and the sample renormalised
+# to 100%. Richness and Shannon are deliberately left on the raw profiles: richness is the count
+# of species detected, so a floor would not clean that outcome up, it would redefine it.
+n_det_before <- sum(ab > 0); abundance_before <- sum(ab)
+ab[ab < DETECTION_FLOOR] <- 0
+ab <- sweep(ab, 1, rowSums(ab), "/") * 100
+cat(sprintf("Detection floor %.2f%%: %.1f%% of detections dropped, holding %.2f%% of the abundance.\n",
+            DETECTION_FLOOR, 100 * (1 - sum(ab > 0) / n_det_before),
+            100 * (1 - sum(ab) / abundance_before)))
+cat("Richness and Shannon are computed without it; everything else uses the floored table.\n")
 
 cov <- read_csv("data/processed/ffit_covariates.csv", show_col_types = FALSE) %>%
   distinct(subject_id, group, sex) %>%
@@ -66,10 +87,11 @@ samples <- meta %>%
 missing_arm <- samples %>% filter(role == "participant", is.na(arm)) %>% distinct(subject)
 if (nrow(missing_arm) > 0) stop("No treatment arm for: ", paste(missing_arm$subject, collapse = ", "))
 
-ab_s <- ab[samples$SampleID, , drop = FALSE]
+ab_s     <- ab[samples$SampleID, , drop = FALSE]        # floored, renormalised
+ab_raw_s <- ab_raw[samples$SampleID, , drop = FALSE]    # as MetaPhlAn reported it
 samples <- samples %>%
-  mutate(richness = rowSums(ab_s > 0),
-         shannon  = vegan::diversity(ab_s, index = "shannon"),
+  mutate(richness = rowSums(ab_raw_s > 0),
+         shannon  = vegan::diversity(ab_raw_s, index = "shannon"),
          Desulfovibrio_piger = ab_s[, "Desulfovibrio_piger"],
          Desulfovibrio_fairfieldensis = ab_s[, "Desulfovibrio_fairfieldensis"],
          Desulfovibrio_total = Desulfovibrio_piger + Desulfovibrio_fairfieldensis)
@@ -108,6 +130,19 @@ meta_avg <- meta_avg %>%
          exclusion_reason = unname(EXCLUDE_LONGITUDINAL[sample_key]))
 stopifnot(all(names(EXCLUDE_LONGITUDINAL) %in% meta_avg$sample_key))
 
+# ---- Species set for the per-species tests -----------------------------------------
+# Prevalence is judged on the participants' baseline samples alone: one sample per participant,
+# so the seven samples of one person cannot make a species look common, and the set does not
+# depend on anything that happened after the transplant. FF001's baseline is left out, as above.
+bl <- meta_avg$role == "participant" & meta_avg$week == 0 & !meta_avg$excluded_longitudinal
+species_filter <- tibble(
+  species = colnames(ab_avg),
+  prevalence_baseline = colMeans(ab_avg[bl, , drop = FALSE] > 0),
+  mean_abundance_pct = colMeans(ab_avg[meta_avg$role == "participant", , drop = FALSE]),
+  max_abundance_pct = apply(ab_avg[meta_avg$role == "participant", , drop = FALSE], 2, max)
+) %>% mutate(keep = prevalence_baseline > PREVALENCE_MIN) %>% arrange(desc(prevalence_baseline))
+write_csv(species_filter, file.path(proc_dir, "ffit_mb_species_filter.csv"))
+
 # ---- Report ------------------------------------------------------------------------
 cat("\nSamples used (FMT material excluded):", nrow(samples), "\n")
 cat("Analysis units after averaging replicates:", nrow(meta_avg), "\n\n")
@@ -124,6 +159,12 @@ gaps <- meta_avg %>% filter(role == "participant") %>% group_by(subject) %>%
   summarise(missing_weeks = paste(setdiff(all_weeks, week), collapse = ","), .groups = "drop") %>%
   filter(missing_weeks != "")
 cat("\nParticipants with missing weeks:\n"); print(gaps)
+
+cat(sprintf("\nSpecies kept for the per-species tests: %d of %d (detected in >%.0f%% of the %d baseline samples)\n",
+            sum(species_filter$keep), nrow(species_filter), 100 * PREVALENCE_MIN, sum(bl)))
+cat(sprintf("They hold %.1f%% of the abundance in the participant samples.\n",
+            100 * sum(ab_avg[meta_avg$role == "participant", species_filter$species[species_filter$keep]]) /
+              sum(ab_avg[meta_avg$role == "participant", ])))
 
 cat("\nFlagged out of the longitudinal analyses (kept in the tables):\n")
 print(meta_avg %>% filter(excluded_longitudinal) %>% select(sample_key, arm, week, exclusion_reason))

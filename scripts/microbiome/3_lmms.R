@@ -11,8 +11,8 @@
 #     weeks
 # Outcomes: richness, Shannon, log10 D. piger and log10 Desulfovibrio genus total.
 # D. fairfieldensis is left out: it is detected in a single participant.
-# A per-species screen fits the same model to every species passing the prevalence filter
-# and BH-adjusts the arm x week p-values across species.
+# A per-species screen fits the same model to every species passing the prevalence filter set in
+# 1_datacleaning.R and BH-adjusts the arm x week p-values across species.
 #
 # Input : data/processed/microbiome/ (1_datacleaning.R)
 # Output: results/microbiome/lmm/
@@ -34,10 +34,6 @@ desulfo_vars <- c("Desulfovibrio_piger", "Desulfovibrio_fairfieldensis", "Desulf
 # same ColorBrewer Dark2 palette
 group_colors <- c("Stool donor" = "#7570b3", Autologous = "#1b9e77", Donor = "#d95f02")
 group_labels <- c("Stool donor" = "Donors", Autologous = "Autologous FMT", Donor = "Donor FMT")
-# Prevalence filter (as in the DKFZ ALS analysis): keep a species
-# that reaches 0.05% relative abundance in at least 10% of the participant samples
-prev_threshold <- 0.05
-prev_fraction  <- 0.10
 fmt_p <- function(p) ifelse(is.na(p), "n/a", ifelse(p < 0.001, "<0.001", sprintf("%.3f", p)))
 # Pseudocount for log10: half the smallest non-zero value
 half_min_pseudocount <- function(x) min(x[x > 0]) / 2
@@ -146,9 +142,12 @@ ggsave(file.path(out_dir, "dpiger_detection_over_time.pdf"), prev_plot, width = 
 
 # ---- Per-species screen ----------------------------------------------------------------------------
 ab <- abund[as.character(part$sample_key), , drop = FALSE]
-keep <- colSums(ab >= prev_threshold) >= prev_fraction * nrow(ab)
-species <- colnames(ab)[keep]
-cat(sprintf("\nSpecies screen: %d species\n", length(species)))
+# The species set is chosen in 1_datacleaning.R, on the participants' baseline samples only.
+species_filter <- read_csv("data/processed/microbiome/ffit_mb_species_filter.csv", show_col_types = FALSE)
+species <- species_filter$species[species_filter$keep]
+stopifnot(all(species %in% colnames(ab)))
+cat(sprintf("\nSpecies screen: %d of %d species (see ffit_mb_species_filter.csv)\n",
+            length(species), nrow(species_filter)))
 
 # Week is a factor here as well, so the shape of the change over time is free. Each species
 # gets the arm x week omnibus test (6 df, any pattern) and, separately, the difference in
@@ -199,7 +198,7 @@ print(did_species %>% filter(p_did_fdr < 0.05) %>% count(week, name = "n_species
 # Line plots of the 10 species with the smallest omnibus p-values. The p-values sit inside the
 # panels, not in the facet strip: the omnibus p at the bottom, and a star at each week whose
 # difference in differences passes FDR within that species.
-top_sp <- head(screen$species, 10)
+top_sp <- head(screen$species, 20)
 lg <- map(top_sp, ~ log10_pc(abund[, .x])) %>% set_names(top_sp) %>% as_tibble() %>%
   mutate(sample_key = meta$sample_key)
 pdat <- part %>% select(sample_key, arm, week) %>% left_join(lg, by = "sample_key") %>%
@@ -227,7 +226,7 @@ top_plot <- ggplot(msd, aes(week, mean, colour = arm, group = arm)) +
   scale_colour_manual(values = group_colors, labels = group_labels, name = NULL) +
   scale_x_continuous(breaks = WEEKS) +
   scale_y_continuous(expand = expansion(mult = c(0.1, 0.1))) +
-  facet_wrap(~ species, scales = "free_y", nrow = 2, labeller = as_labeller(facet_lab)) +
+  facet_wrap(~ species, scales = "free_y", nrow = 4, labeller = as_labeller(facet_lab)) +
   labs(title = "Species with the smallest LMM arm x week p-values", x = "Week",
        y = "log10(relative abundance, %)") +
   theme_Publication() + theme(strip.text = element_text(size = 8, face = "bold.italic"))
