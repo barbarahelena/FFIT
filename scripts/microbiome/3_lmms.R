@@ -150,23 +150,55 @@ keep <- colSums(ab >= prev_threshold) >= prev_fraction * nrow(ab)
 species <- colnames(ab)[keep]
 cat(sprintf("\nSpecies screen: %d species\n", length(species)))
 
-screen <- map_dfr(species, function(s) {
+# Week is a factor here as well, so the shape of the change over time is free. Each species
+# gets the arm x week omnibus test (6 df, any pattern) and, separately, the difference in
+# differences at every week against that species' own baseline, FDR-adjusted across the six
+# weeks. A species whose arms part early and close again would be missed by the omnibus test
+# but shows up in the per-week contrasts.
+screen_raw <- map_dfr(species, function(s) {
   d <- part %>% select(subject, arm, week_f) %>% mutate(y = log10_pc(ab[, s], abund[, s]))
   fit <- tryCatch(suppressMessages(suppressWarnings(fit_lmm(d, "y"))), error = function(e) NULL)
-  if (is.null(fit)) return(tibble(species = s, p_interaction = NA_real_))
+  if (is.null(fit)) return(tibble(species = s, week = NA_integer_, p_interaction = NA_real_))
   aov <- anova(fit, type = 3)
-  did6 <- contrast(emmeans(fit, ~ arm * week_f), interaction = c("revpairwise", "trt.vs.ctrl")) %>%
-    as.data.frame() %>% filter(str_starts(week_f_trt.vs.ctrl, "6"))
-  tibble(species = s, F_interaction = aov["arm:week_f", "F value"],
+  ct <- contrast(emmeans(fit, ~ arm * week_f), interaction = c("revpairwise", "trt.vs.ctrl"),
+                 adjust = "fdr") %>% as.data.frame()
+  tibble(species = s,
+         week = as.integer(str_extract(ct$week_f_trt.vs.ctrl, "^[0-9]+")),
+         did = ct$estimate, p_did_fdr = ct$p.value,
+         F_interaction = aov["arm:week_f", "F value"],
          p_interaction = aov["arm:week_f", "Pr(>F)"],
-         did_week6 = did6$estimate, p_did_week6 = did6$p.value, singular = isSingular(fit))
-}) %>% mutate(q_interaction = p.adjust(p_interaction, "BH")) %>% arrange(p_interaction)
+         singular = isSingular(fit))
+})
+
+screen <- screen_raw %>%
+  distinct(species, F_interaction, p_interaction, singular) %>%
+  left_join(screen_raw %>% group_by(species) %>%
+              summarise(min_q_week = min(p_did_fdr), week_of_min = week[which.min(p_did_fdr)],
+                        n_weeks_sig = sum(p_did_fdr < 0.05), .groups = "drop"), by = "species") %>%
+  mutate(q_interaction = p.adjust(p_interaction, "BH")) %>%
+  arrange(p_interaction)
+# p_did_fdr is adjusted over the six weeks of one species. q_did_global adds BH over every
+# species x week test at once, which is the honest number when the screen is read as a whole:
+# a species picked out by p_did_fdr alone is a candidate, not a finding.
+did_species <- screen_raw %>% select(species, week, did, p_did_fdr) %>%
+  mutate(q_did_global = p.adjust(p_did_fdr, "BH"), stars = sig_stars(p_did_fdr)) %>%
+  arrange(species, week)
 write_csv(screen, file.path(out_dir, "lmm_species_screen.csv"))
+write_csv(did_species, file.path(out_dir, "lmm_species_did_per_week.csv"))
+
 cat("Top species by arm x week p-value:\n")
 print(screen %>% head(10) %>% mutate(across(where(is.numeric), ~ signif(.x, 3))), width = Inf)
-cat(sprintf("Species with q < 0.1: %d\n", sum(screen$q_interaction < 0.1, na.rm = TRUE)))
+cat(sprintf("Species with omnibus q < 0.1: %d\n", sum(screen$q_interaction < 0.1, na.rm = TRUE)))
+cat(sprintf("Species with at least one week at FDR q < 0.05 within that species: %d\n",
+            sum(screen$n_weeks_sig > 0, na.rm = TRUE)))
+cat(sprintf("Species-week tests surviving BH across the whole screen: %d of %d\n",
+            sum(did_species$q_did_global < 0.05, na.rm = TRUE), nrow(did_species)))
+cat("\nWeeks at which the arms differ most often (per-week FDR q < 0.05):\n")
+print(did_species %>% filter(p_did_fdr < 0.05) %>% count(week, name = "n_species"))
 
-# Line plots of the 10 species with the smallest interaction p-values
+# Line plots of the 10 species with the smallest omnibus p-values. The p-values sit inside the
+# panels, not in the facet strip: the omnibus p at the bottom, and a star at each week whose
+# difference in differences passes FDR within that species.
 top_sp <- head(screen$species, 10)
 lg <- map(top_sp, ~ log10_pc(abund[, .x])) %>% set_names(top_sp) %>% as_tibble() %>%
   mutate(sample_key = meta$sample_key)
@@ -175,15 +207,26 @@ pdat <- part %>% select(sample_key, arm, week) %>% left_join(lg, by = "sample_ke
   mutate(species = factor(species, levels = top_sp))
 msd <- pdat %>% group_by(arm, week, species) %>%
   summarise(mean = mean(value), se = sd(value) / sqrt(n()), .groups = "drop")
-facet_lab <- setNames(sprintf("%s\n(p = %s, q = %s)", pretty_species(top_sp),
-                              fmt_p(screen$p_interaction[1:10]), fmt_p(screen$q_interaction[1:10])), top_sp)
+facet_lab <- setNames(pretty_species(top_sp), top_sp)
+panel_top <- pdat %>% group_by(species) %>% summarise(ytop = max(value, na.rm = TRUE), .groups = "drop")
+star_dat <- did_species %>% filter(species %in% top_sp, p_did_fdr < 0.05) %>%
+  mutate(species = factor(species, levels = top_sp)) %>% left_join(panel_top, by = "species")
+omni_dat <- screen %>% filter(species %in% top_sp) %>%
+  mutate(species = factor(species, levels = top_sp),
+         label = sprintf("arm x week p = %s", fmt_p(p_interaction)))
+
 top_plot <- ggplot(msd, aes(week, mean, colour = arm, group = arm)) +
   geom_jitter(data = pdat, aes(y = value), width = 0.12, height = 0, size = 0.8, alpha = 0.5) +
   geom_line(linewidth = 0.8) +
   geom_errorbar(aes(ymin = mean - se, ymax = mean + se), width = 0.2) +
   geom_point(size = 1.5) +
+  geom_text(data = star_dat, aes(x = week, y = ytop, label = stars), inherit.aes = FALSE,
+            size = 4, vjust = -0.1) +
+  geom_text(data = omni_dat, aes(x = -Inf, y = -Inf, label = label), inherit.aes = FALSE,
+            hjust = -0.06, vjust = -0.8, size = 2.4) +
   scale_colour_manual(values = group_colors, labels = group_labels, name = NULL) +
   scale_x_continuous(breaks = WEEKS) +
+  scale_y_continuous(expand = expansion(mult = c(0.1, 0.1))) +
   facet_wrap(~ species, scales = "free_y", nrow = 2, labeller = as_labeller(facet_lab)) +
   labs(title = "Species with the smallest LMM arm x week p-values", x = "Week",
        y = "log10(relative abundance, %)") +
