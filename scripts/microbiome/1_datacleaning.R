@@ -11,7 +11,7 @@
 #                             number of stool replicates, richness, Shannon, Desulfovibrio
 #   ffit_mb_abundance.RDS     % relative abundance, rows matching ffit_mb_meta.csv
 #   ffit_mb_replicates.csv    per-sample diversity and Desulfovibrio before averaging (QC)
-#
+#.  MISSING: donor-recipient combinations (now estimated in 4_strainsharing.R)
 # Averaging of replicates: participants gave up to three stools at week 0 (B1-B3) and donors two
 # or three (B1-B3). Richness and Shannon are computed on each stool and then averaged; the
 # relative abundances are averaged separately. Computing diversity on the averaged profile

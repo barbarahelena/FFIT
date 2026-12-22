@@ -95,7 +95,7 @@ Species-level MetaPhlAn profiles from `scripts/microbiome/run_pipelines/FFIT_mic
 | Script | What it does | Output |
 |---|---|---|
 | `1_datacleaning.R` | averages the week-0 stools per participant and the stools per donor; richness and Shannon are computed per stool and then averaged, abundances are averaged | `data/processed/microbiome/` |
-| `2_cross_sectional.R` | richness, Shannon and Desulfovibrio (abundance and detection) in donors and in each arm at baseline and week 6 | `results/microbiome/cross_sectional/` |
+| `2_cross_sectional.R` | richness, Shannon, Bray-Curtis beta diversity and Desulfovibrio (abundance and detection) in the donors and in each arm at baseline, week 1 and week 6 | `results/microbiome/cross_sectional/` |
 | `3_lmms.R` | `y ~ arm * week + (1 \| subject)` for richness, Shannon and Desulfovibrio, and per species | `results/microbiome/lmm/` |
 | `4_strainsharing.R` | StrainFlow strain sharing between participants, their FMT material and the donors, over weeks 0-6 | `results/microbiome/strainsharing/` |
 
@@ -105,6 +105,7 @@ Things to know before using the results:
 
 - **FF001's week-0 stool is left out of the LMMs.** It already carries their donor's strains at the level their post-FMT stools do, so it is not a pre-FMT sample (see "Strain sharing" below). It is flagged in `1_datacleaning.R` (`EXCLUDE_LONGITUDINAL`), which is the one place to change to put it back, and dropped by `3_lmms.R`. It is **kept** in `2_cross_sectional.R` and `4_strainsharing.R`, so the baseline and week-6 comparisons still include it; the same argument would apply there, which is a decision still open.
 - **Missing weeks.** FF004 has no week 6, FF022 no week 5 and FF031 no weeks 1-4. Nothing is imputed: the LMMs need no complete series, so they use all 24 participants and every observed week, minus FF001's week 0.
+- **Week 1 is in the cross-sectional comparisons** alongside baseline and week 6, because week 6 is late enough that a short-lived effect of the transplant could have come and gone. The plots carry a bracket only where the unadjusted p is below 0.05; every comparison is in the tests tables, with BH q-values across the 13 comparisons of each outcome.
 - **Baseline detection is more sensitive.** A species counts as present at week 0 when it is found in any of up to three stools; at later weeks there is one stool. `ffit_mb_meta.csv` has the fraction of stools in which each Desulfovibrio species was found.
 - **D. fairfieldensis** is found in one participant only; it is in the cross-sectional tables but not in the LMMs.
 
