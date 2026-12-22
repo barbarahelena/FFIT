@@ -101,8 +101,6 @@ Species-level MetaPhlAn profiles from `scripts/microbiome/run_pipelines/FFIT_mic
 
 `5_correlations.R` is a placeholder. Run everything with `pixi run microbiome`, or one step with `pixi run mb-3-lmms` and so on (`pixi task list`).
 
-A TCAM of the participants' trajectories (the tensor decomposition used in the DKFZ ALS analysis) was tried and dropped: the arms did not separate (PERMANOVA p = 0.54) and the first two factors were each dominated by a single participant. The scripts are in the history, at commit 662a028.
-
 Things to know before using the results:
 
 - **FF001's week-0 stool is left out of the LMMs.** It already carries their donor's strains at the level their post-FMT stools do, so it is not a pre-FMT sample (see "Strain sharing" below). It is flagged in `1_datacleaning.R` (`EXCLUDE_LONGITUDINAL`), which is the one place to change to put it back, and dropped by `3_lmms.R`. It is **kept** in `2_cross_sectional.R` and `4_strainsharing.R`, so the baseline and week-6 comparisons still include it; the same argument would apply there, which is a decision still open.
