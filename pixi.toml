@@ -19,13 +19,9 @@ test-engine = { cmd = "Rscript scripts/assets/tests.R", description = "Regressio
 # 1 needs data/processed/ffit_covariates.csv from 01-clean-data for arm and sex.
 mb-1-clean = { cmd = "Rscript scripts/microbiome/1_datacleaning.R", depends-on = ["01-clean-data"], description = "MetaPhlAn tables -> data/processed/microbiome/" }
 mb-2-cross-sectional = { cmd = "Rscript scripts/microbiome/2_cross_sectional.R", depends-on = ["mb-1-clean"], description = "Diversity and Desulfovibrio at baseline and week 6 -> results/microbiome/2_cross_sectional/" }
-mb-3-tcam-prep = { cmd = "Rscript scripts/microbiome/3_tcam_prep.R", depends-on = ["mb-1-clean"], description = "Participant x week table for TCAM -> data/processed/microbiome/tcam_input.csv" }
-mb-4-tcam = { cmd = "python scripts/microbiome/4_tcam.py", depends-on = ["mb-3-tcam-prep"], description = "TCAM -> results/microbiome/tcam/pythonoutput/" }
-mb-4-tcam-sensitivity = { cmd = "python scripts/microbiome/4_tcam.py --exclude FF025 FF012 --out results/microbiome/tcam_sensitivity/pythonoutput", depends-on = ["mb-3-tcam-prep"], description = "TCAM without FF025 and FF012 -> results/microbiome/tcam_sensitivity/pythonoutput/" }
-mb-6-tcam-plots = { cmd = "Rscript scripts/microbiome/6_tcam_plots.R && Rscript scripts/microbiome/6_tcam_plots.R results/microbiome/tcam_sensitivity", depends-on = ["mb-4-tcam", "mb-4-tcam-sensitivity"], description = "TCAM scatter, loadings and line plots, main and sensitivity run" }
-mb-7-lmms = { cmd = "Rscript scripts/microbiome/7_lmms.R", depends-on = ["mb-1-clean"], description = "LMMs for the change over weeks 0-6 -> results/microbiome/lmm/" }
-mb-8-strainsharing = { cmd = "Rscript scripts/microbiome/8_strainsharing.R", depends-on = ["01-clean-data"], description = "Donor / FMT material / participant strain sharing over time -> results/microbiome/strainsharing/" }
-microbiome = { depends-on = ["mb-2-cross-sectional", "mb-6-tcam-plots", "mb-7-lmms", "mb-8-strainsharing"], description = "Microbiome: scripts 1-8 in order" }
+mb-3-lmms = { cmd = "Rscript scripts/microbiome/3_lmms.R", depends-on = ["mb-1-clean"], description = "LMMs for the change over weeks 0-6 -> results/microbiome/lmm/" }
+mb-4-strainsharing = { cmd = "Rscript scripts/microbiome/4_strainsharing.R", depends-on = ["01-clean-data"], description = "Donor / FMT material / participant strain sharing over time -> results/microbiome/strainsharing/" }
+microbiome = { depends-on = ["mb-2-cross-sectional", "mb-3-lmms", "mb-4-strainsharing"], description = "Microbiome: scripts 1-4 in order" }
 
 [dependencies]
 r-base = ">=4.5.3,<4.6"
@@ -38,5 +34,3 @@ r-nlme = ">=3.1,<4"
 r-vegan = ">=2.7_5,<3"
 r-lmertest = ">=3.2_1,<4"
 r-emmeans = ">=2.0.5,<3"
-mprod-package = ">=0.0.6,<0.0.7"
-pandas = ">=3.1.2,<4"

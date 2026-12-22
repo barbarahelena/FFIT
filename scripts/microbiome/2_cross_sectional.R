@@ -50,7 +50,7 @@ d <- meta %>%
          cat = factor(cat, levels = CAT_LEVELS))
 
 # log10 abundances; the pseudocount (half the smallest non-zero value) comes from all
-# participant-weeks and donors, so it is the same here as in 7_lmms.R
+# participant-weeks and donors, so it is the same here as in 3_lmms.R
 for (v in desulfo_vars) {
   d[[paste0(v, "_log10")]] <- log10(d[[v]] + half_min_pseudocount(meta[[v]]))
 }

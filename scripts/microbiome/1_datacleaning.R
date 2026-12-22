@@ -29,15 +29,15 @@ group_levels <- c("Stool donor", "Autologous", "Donor")   # row order of the out
 desulfo_species <- c("Desulfovibrio_piger", "Desulfovibrio_fairfieldensis")
 desulfo_vars    <- c(desulfo_species, "Desulfovibrio_total")   # total: sum of the two
 
-# Samples left out of the longitudinal analyses (3_tcam_prep.R, 7_lmms.R), with the reason.
-# They are kept in the cleaned tables and flagged, so 2_cross_sectional.R and 8_strainsharing.R
-# still see them; drop the flag here to put one back.
+# Samples left out of the longitudinal analysis (3_lmms.R), with the reason. They are kept in
+# the cleaned tables and flagged, so 2_cross_sectional.R and 4_strainsharing.R still see them;
+# drop the flag here to put one back.
 #
 # FF001_WK0: this stool already shares 0.68 of its strains with FF001's donor (DS008), the same
 # level as their post-FMT stools, while every other donor-arm participant sits at the
 # unrelated-donor floor (<= 0.15) before FMT. It matches FF001's own later stools more closely
 # than it matches DS008, so it is FF001's own faeces, not a mislabelled donor sample: it looks
-# like a stool passed after the transplant and labelled week 0. See 8_strainsharing.R and
+# like a stool passed after the transplant and labelled week 0. See 4_strainsharing.R and
 # results/microbiome/strainsharing/pre_fmt_donor_sharing_check.csv.
 EXCLUDE_LONGITUDINAL <- c(
   FF001_WK0 = "carries donor strains at post-FMT level; not a pre-FMT sample"

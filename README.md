@@ -12,7 +12,7 @@ data/                         git-ignored
   fructose/                   raw FCT and model metadata (untouched by any script)
   microbiome/                 MetaPhlAn tables and sample metadata (untouched by any script)
   processed/                  cleaned, tidy data (fructose 01_clean_data.R)
-    microbiome/               cleaned microbiome tables (microbiome 1_datacleaning.R, 3_tcam_prep.R)
+    microbiome/               cleaned microbiome tables (microbiome 1_datacleaning.R)
 scripts/
   fructose_modelling/
     01_clean_data.R           raw -> tidy data cleaning, FFIT-specific
@@ -96,28 +96,26 @@ Species-level MetaPhlAn profiles from `scripts/microbiome/run_pipelines/FFIT_mic
 |---|---|---|
 | `1_datacleaning.R` | averages the week-0 stools per participant and the stools per donor; richness and Shannon are computed per stool and then averaged, abundances are averaged | `data/processed/microbiome/` |
 | `2_cross_sectional.R` | richness, Shannon and Desulfovibrio (abundance and detection) in donors and in each arm at baseline and week 6 | `results/microbiome/2_cross_sectional/` |
-| `3_tcam_prep.R` | participant x week x species table for TCAM; prevalence filter; gap handling (below) | `data/processed/microbiome/tcam_input.csv` |
-| `4_tcam.py` | TCAM on the log2 fold change from each participant's week 0 (`--exclude`, `--out` for a sensitivity run) | `results/microbiome/tcam/pythonoutput/` |
-| `6_tcam_plots.R` | score scatter with PERMANOVA for arm, loading barplots, line plots of the top-loading species | `results/microbiome/tcam/routput/` |
-| `7_lmms.R` | `y ~ arm * week + (1 \| subject)` for richness, Shannon and Desulfovibrio, and per species | `results/microbiome/lmm/` |
-| `8_strainsharing.R` | StrainFlow strain sharing between participants, their FMT material and the donors, over weeks 0-6 | `results/microbiome/strainsharing/` |
+| `3_lmms.R` | `y ~ arm * week + (1 \| subject)` for richness, Shannon and Desulfovibrio, and per species | `results/microbiome/lmm/` |
+| `4_strainsharing.R` | StrainFlow strain sharing between participants, their FMT material and the donors, over weeks 0-6 | `results/microbiome/strainsharing/` |
 
-`9_correlations.R` is a placeholder. Run everything with `pixi run microbiome`, or one step with `pixi run mb-7-lmms` and so on (`pixi task list`).
+`5_correlations.R` is a placeholder. Run everything with `pixi run microbiome`, or one step with `pixi run mb-3-lmms` and so on (`pixi task list`).
+
+A TCAM of the participants' trajectories (the tensor decomposition used in the DKFZ ALS analysis) was tried and dropped: the arms did not separate (PERMANOVA p = 0.54) and the first two factors were each dominated by a single participant. The scripts are in the history, at commit 662a028.
 
 Things to know before using the results:
 
-- **FF001's week-0 stool is left out of the longitudinal analyses.** It already carries their donor's strains at the level their post-FMT stools do, so it is not a pre-FMT sample (see "Strain sharing" below). It is flagged in `1_datacleaning.R` (`EXCLUDE_LONGITUDINAL`), which is the one place to change to put it back, and dropped by `3_tcam_prep.R` and `7_lmms.R`. It is **kept** in `2_cross_sectional.R` and `8_strainsharing.R`, so the baseline and week-6 comparisons still include it; the same argument would apply there, which is a decision still open.
-- **Missing weeks.** FF004 has no week 6, FF022 no week 5 and FF031 no weeks 1-4. TCAM needs every participant at every week, so FF022's week 5 is filled with the mean of weeks 4 and 6, while FF004 and FF031 are left out. FF001 is left out too, because TCAM is a fold change against week 0 and theirs is excluded: 21 participants (11 autologous, 10 donor). The LMMs need no complete series, so they keep all 24 participants and every week except FF001's week 0, without imputation.
+- **FF001's week-0 stool is left out of the LMMs.** It already carries their donor's strains at the level their post-FMT stools do, so it is not a pre-FMT sample (see "Strain sharing" below). It is flagged in `1_datacleaning.R` (`EXCLUDE_LONGITUDINAL`), which is the one place to change to put it back, and dropped by `3_lmms.R`. It is **kept** in `2_cross_sectional.R` and `4_strainsharing.R`, so the baseline and week-6 comparisons still include it; the same argument would apply there, which is a decision still open.
+- **Missing weeks.** FF004 has no week 6, FF022 no week 5 and FF031 no weeks 1-4. Nothing is imputed: the LMMs need no complete series, so they use all 24 participants and every observed week, minus FF001's week 0.
 - **Baseline detection is more sensitive.** A species counts as present at week 0 when it is found in any of up to three stools; at later weeks there is one stool. `ffit_mb_meta.csv` has the fraction of stools in which each Desulfovibrio species was found.
-- **TCAM factors 1 and 2 are mostly single participants.** In the main run F1 is 86% FF025 and F2 64% FF012 (`results/microbiome/tcam/routput/factor_dominance.csv`). `results/microbiome/tcam_sensitivity/` repeats TCAM without the two.
-- **D. fairfieldensis** is found in one participant only; it is in the cross-sectional tables but not in the TCAM species set or the LMMs.
+- **D. fairfieldensis** is found in one participant only; it is in the cross-sectional tables but not in the LMMs.
 
 ### Strain sharing
 
-`8_strainsharing.R` reads the StrainFlow output in `data/microbiome/` (`strainsharing_merged.csv`, `thresholds_merged.csv`), produced by the run in `run_pipelines/launch_strainflow.sh`. For each pair of samples it says, per SGB, whether the two carry the same strain, or NA when the SGB cannot be compared. The sharing rate is the fraction of comparable SGBs that are shared; where a side has replicates (donor B1-B3, material UD/HM, participant week 0 B1-B3) the counts are pooled over all replicate pairs, so week 0 is not more sensitive than the single-stool weeks.
+`4_strainsharing.R` reads the StrainFlow output in `data/microbiome/` (`strainsharing_merged.csv`, `thresholds_merged.csv`), produced by the run in `run_pipelines/launch_strainflow.sh`. For each pair of samples it says, per SGB, whether the two carry the same strain, or NA when the SGB cannot be compared. The sharing rate is the fraction of comparable SGBs that are shared; where a side has replicates (donor B1-B3, material UD/HM, participant week 0 B1-B3) the counts are pooled over all replicate pairs, so week 0 is not more sensitive than the single-stool weeks.
 
 Each participant-week is compared with four reference sets: the FMT material they received, their assigned donor, their own week-0 stools (retention) and the donors they did not receive (background).
 
 - **Who got which donor is not in the sample sheet, so the script derives it** and writes `donor_assignment.csv`. Each donor-arm material matches exactly one donor far above any other (0.68-0.98 against a runner-up below 0.11), and the participants' own post-FMT samples give the same answer. FF007 has no material sample and is assigned from their post-FMT samples alone. Autologous material matches the participant's own baseline and no donor, which is the check that the derivation is right. Seven of the eight donors were used; DS018 was not.
 - **In the autologous arm the material is the participant's own stool**, so "sharing with the administered material" means retention there, not engraftment, and the two arms' numbers are not the same quantity.
-- **FF001 already shares 68% of strains with their assigned donor (DS008) at week 0, before FMT**, and stays there for all six weeks, while their sharing with unrelated donors is 2%. Every other donor-arm participant is at the floor before FMT. So either FF001 already carried that donor's strains or one of their samples is not what its label says; their engraftment cannot be read as a gain. The script prints this check and writes `pre_fmt_donor_sharing_check.csv`. On this basis their week-0 sample is dropped from TCAM and the LMMs (above). A scan of all sample pairs found no swap between participants: unrelated people share at most 0.20 of their strains, two samples from one person 0.61-0.91, and nothing falls in between.
+- **FF001 already shares 68% of strains with their assigned donor (DS008) at week 0, before FMT**, and stays there for all six weeks, while their sharing with unrelated donors is 2%. Every other donor-arm participant is at the floor before FMT. So either FF001 already carried that donor's strains or one of their samples is not what its label says; their engraftment cannot be read as a gain. The script prints this check and writes `pre_fmt_donor_sharing_check.csv`. On this basis their week-0 sample is dropped from the LMMs (above). A scan of all sample pairs found no swap between participants: unrelated people share at most 0.20 of their strains, two samples from one person 0.61-0.91, and nothing falls in between.

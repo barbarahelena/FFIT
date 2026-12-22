@@ -1,5 +1,5 @@
 # =============================================================================
-# 8_strainsharing.R - strain sharing between donors, FMT material and participants over time
+# 4_strainsharing.R - strain sharing between donors, FMT material and participants over time
 #
 # Input (data/microbiome/, from the StrainFlow run in run_pipelines/launch_strainflow.sh):
 #   strainsharing_merged.csv  one row per pair of samples, one column per SGB:

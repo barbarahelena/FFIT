@@ -1,5 +1,5 @@
 # =============================================================================
-# 7_lmms.R - linear mixed models for the change over weeks 0-6 in the participants
+# 3_lmms.R - linear mixed models for the change over weeks 0-6 in the participants
 #
 # Model per outcome: y ~ arm * week + (1 | subject), week as a factor (0-6), Autologous as the
 # reference arm, fitted with lmerTest (REML, Satterthwaite df). Uses the observed data of all
@@ -12,7 +12,7 @@
 # Outcomes: richness, Shannon, log10 D. piger and log10 Desulfovibrio genus total.
 # D. fairfieldensis is left out: it is detected in a single participant.
 # A per-species screen fits the same model to every species passing the prevalence filter
-# (as in 3_tcam_prep.R) and BH-adjusts the arm x week p-values across species.
+# and BH-adjusts the arm x week p-values across species.
 #
 # Input : data/processed/microbiome/ (1_datacleaning.R)
 # Output: results/microbiome/lmm/
@@ -34,7 +34,7 @@ desulfo_vars <- c("Desulfovibrio_piger", "Desulfovibrio_fairfieldensis", "Desulf
 # same ColorBrewer Dark2 palette
 group_colors <- c("Stool donor" = "#7570b3", Autologous = "#1b9e77", Donor = "#d95f02")
 group_labels <- c("Stool donor" = "Donors", Autologous = "Autologous FMT", Donor = "Donor FMT")
-# Prevalence filter (as in the DKFZ ALS analysis, and the same as in 3_tcam_prep.R): keep a species
+# Prevalence filter (as in the DKFZ ALS analysis): keep a species
 # that reaches 0.05% relative abundance in at least 10% of the participant samples
 prev_threshold <- 0.05
 prev_fraction  <- 0.10
