@@ -30,13 +30,12 @@ suppressPackageStartupMessages({
   library(vegan)
 })
 source("scripts/assets/theme_publication.R")
+source("scripts/assets/palettes.R")
 out_dir <- "results/microbiome/cross_sectional"
 desulfo_vars   <- c("Desulfovibrio_piger", "Desulfovibrio_fairfieldensis", "Desulfovibrio_total")
 desulfo_labels <- c(Desulfovibrio_piger = "D. piger", Desulfovibrio_fairfieldensis = "D. fairfieldensis",
                     Desulfovibrio_total = "Desulfovibrio (genus total)")
-# Arm colours as in scripts/fructose_modelling/03_group_summary_shared_kel.R; donors from the
-# same ColorBrewer Dark2 palette
-group_colors <- c("Stool donor" = "#7570b3", Autologous = "#1b9e77", Donor = "#d95f02")
+group_colors <- GROUP_COLORS
 group_labels <- c("Stool donor" = "Donors", Autologous = "Autologous FMT", Donor = "Donor FMT")
 fmt_p <- function(p) ifelse(is.na(p), "n/a", ifelse(p < 0.001, "<0.001", sprintf("%.3f", p)))
 # Pseudocount for log10: half the smallest non-zero value
@@ -54,6 +53,8 @@ CAT_LABELS <- c(Donors = "Donors",
                 Autologous_W6 = "Autologous\nweek 6",
                 Donor_BL = "Donor FMT\nbaseline", Donor_W1 = "Donor FMT\nweek 1",
                 Donor_W6 = "Donor FMT\nweek 6")
+# Arm hue, visit lightness (scripts/assets/palettes.R)
+CAT_COLORS <- c(Donors = DONOR_COLOR, arm_visit_colors(names(VISITS)))
 
 d <- meta %>%
   filter(role == "donor" | week %in% VISITS) %>%
@@ -127,7 +128,7 @@ plot_numeric <- function(d, var, tests, ylab, title) {
   sig <- sig %>% mutate(y.position = rng[2] + step * seq_len(n()), label = paste0("p=", fmt_p(p)))
   pairs <- d %>% filter(role == "participant") %>% group_by(subject) %>% filter(n() > 1) %>% ungroup()
   pl <- ggplot(d, aes(x = cat, y = .data[[var]])) +
-    geom_boxplot(aes(fill = group), outlier.shape = NA, width = 0.6, alpha = 0.8) +
+    geom_boxplot(aes(fill = cat), outlier.shape = NA, width = 0.6, alpha = 0.8) +
     geom_line(data = pairs, aes(group = subject), colour = "grey60", linewidth = 0.3) +
     geom_point(size = 1.5, colour = "grey15", alpha = 0.8)
   if (nrow(sig) > 0) {
@@ -135,11 +136,11 @@ plot_numeric <- function(d, var, tests, ylab, title) {
                                           tip.length = 0.01, size = 2.6, bracket.size = 0.3)
   }
   pl +
-    scale_fill_manual(values = group_colors, labels = group_labels, name = NULL) +
+    scale_fill_manual(values = CAT_COLORS, guide = "none") +
     scale_x_discrete(labels = CAT_LABELS) +
     labs(title = title, x = NULL, y = ylab) +
     theme_Publication() +
-    theme(legend.position = "none", axis.text.x = element_text(size = rel(0.6)))
+    theme(legend.position = "none")
 }
 
 # ---- Diversity ----------------------------------------------------------------------
@@ -147,7 +148,7 @@ div_vars <- c(richness = "Species richness", shannon = "Shannon index")
 div_tests <- map_dfr(names(div_vars), ~ compare_numeric(d, .x))
 div_plots <- imap(div_vars, ~ plot_numeric(d, .y, div_tests %>% filter(outcome == .y), .x, .x))
 ggsave(file.path(out_dir, "diversity_boxplots.pdf"),
-       ggarrange(plotlist = div_plots, ncol = 2), width = 12, height = 6.5)
+       ggarrange(plotlist = div_plots, ncol = 2), width = 16, height = 6.5)
 
 # ---- Desulfovibrio abundance -----------------------------------------------------------
 des_vars <- setNames(paste0(desulfo_vars, "_log10"), desulfo_vars)
@@ -156,7 +157,7 @@ des_plots <- imap(des_vars, ~ plot_numeric(d, .x, des_tests %>% filter(outcome =
                                            "log10(relative abundance, %)", desulfo_labels[[.y]]) +
                     theme(plot.title = element_text(face = "bold.italic")))
 ggsave(file.path(out_dir, "desulfovibrio_abundance_boxplots.pdf"),
-       ggarrange(plotlist = des_plots, ncol = 3), width = 18, height = 6.5)
+       ggarrange(plotlist = des_plots, ncol = 3), width = 23, height = 6.5)
 
 # ---- Beta diversity -----------------------------------------------------------------------
 # Bray-Curtis on the averaged species profiles. The PCoA is computed on all samples at once, so
@@ -303,22 +304,19 @@ compare_presence <- function(var) {
 prev_tests <- map_dfr(prev_vars, compare_presence)
 
 prev_plot <- prev_tab %>%
-  mutate(group = case_when(cat == "Donors" ~ "Stool donor", str_detect(cat, "^Autologous") ~ "Autologous",
-                           TRUE ~ "Donor"),
-         cat = factor(cat, levels = CAT_LEVELS),
+  mutate(cat = factor(cat, levels = CAT_LEVELS),
          taxon = factor(taxon, levels = desulfo_vars, labels = desulfo_labels[desulfo_vars])) %>%
-  ggplot(aes(x = cat, y = pct_present, fill = group)) +
+  ggplot(aes(x = cat, y = pct_present, fill = cat)) +
   geom_col(width = 0.7, alpha = 0.85, colour = "grey20", linewidth = 0.2) +
   geom_text(aes(label = paste0(n_present, "/", n)), vjust = -0.4, size = 3) +
-  scale_fill_manual(values = group_colors, labels = group_labels, name = NULL) +
+  scale_fill_manual(values = CAT_COLORS, guide = "none") +
   scale_x_discrete(labels = CAT_LABELS) +
   scale_y_continuous(limits = c(0, 110), breaks = seq(0, 100, 25)) +
   facet_wrap(~ taxon) +
   labs(title = "Desulfovibrio detection", x = NULL, y = "Detected (% of subjects)") +
   theme_Publication() +
-  theme(legend.position = "none", axis.text.x = element_text(size = rel(0.6)),
-        strip.text = element_text(face = "bold.italic"))
-ggsave(file.path(out_dir, "desulfovibrio_detection_barplot.pdf"), prev_plot, width = 14, height = 5.5)
+  theme(legend.position = "none", strip.text = element_text(face = "bold.italic"))
+ggsave(file.path(out_dir, "desulfovibrio_detection_barplot.pdf"), prev_plot, width = 21, height = 5.5)
 
 # ---- Tables ----------------------------------------------------------------------------------
 summ <- d %>% group_by(cat) %>%
