@@ -39,11 +39,10 @@ suppressPackageStartupMessages({
   library(lme4)
 })
 source("scripts/assets/theme_publication.R")
+source("scripts/assets/palettes.R")
 out_dir <- "results/microbiome/strainsharing"
 arm_levels <- c("Autologous", "Donor")   # Autologous is the reference arm
-# Arm colours as in scripts/fructose_modelling/03_group_summary_shared_kel.R; donors from the
-# same ColorBrewer Dark2 palette
-group_colors <- c("Stool donor" = "#7570b3", Autologous = "#1b9e77", Donor = "#d95f02")
+group_colors <- GROUP_COLORS
 group_labels <- c("Stool donor" = "Donors", Autologous = "Autologous FMT", Donor = "Donor FMT")
 fmt_p <- function(p) ifelse(is.na(p), "n/a", ifelse(p < 0.001, "<0.001", sprintf("%.3f", p)))
 # A donor is called assigned when its sharing with the material is this much above the runner-up
@@ -78,7 +77,8 @@ oriented <- function(d, role_a, role_b) {
   flip <- d$role1 == role_b
   tibble(SGB = d$SGB, shared = d$shared,
          id_a = if_else(flip, d$id2, d$id1), week_a = if_else(flip, d$week2, d$week1),
-         id_b = if_else(flip, d$id1, d$id2), week_b = if_else(flip, d$week1, d$week2))
+         id_b = if_else(flip, d$id1, d$id2), week_b = if_else(flip, d$week1, d$week2),
+         type_a = if_else(flip, d$type2, d$type1), type_b = if_else(flip, d$type1, d$type2))
 }
 #' Pooled sharing rate over replicate pairs
 rate_of <- function(d, ...) d %>% group_by(...) %>%
@@ -157,7 +157,7 @@ baseline <- oriented(pairs, "participant", "participant") %>%
 
 REF_LEVELS <- c("material", "donor", "baseline", "background")
 REF_LABELS <- c(material = "Administered material", donor = "Assigned donor",
-                baseline = "Own baseline (retention)", background = "Unrelated donors")
+                baseline = "Own baseline", background = "Unrelated donors")
 shares <- bind_rows(material, donor_ref, baseline, background) %>%
   mutate(arm = factor(arm_of[subject], levels = arm_levels),
          reference = factor(reference, levels = REF_LEVELS),
@@ -264,23 +264,170 @@ p_ind <- shares %>% filter(reference == "material") %>%
   theme_Publication()
 ggsave(file.path(out_dir, "sharing_material_per_participant.pdf"), p_ind, width = 10, height = 5)
 
-# Participant x donor heatmap: the assignment, and that autologous participants match no donor
-hm <- part_donor %>%
-  mutate(subject = factor(subject, levels = names(sort(arm_of))),
-         assigned = donor == donor_of[as.character(subject)] & !is.na(donor_of[as.character(subject)]),
-         arm = arm_of[as.character(subject)])
-p_hm <- ggplot(hm, aes(donor, subject, fill = rate)) +
-  geom_tile(colour = "white", linewidth = 0.3) +
-  geom_point(data = hm %>% filter(assigned), shape = 4, size = 2.2, stroke = 0.9, colour = "grey10") +
-  scale_fill_gradient(low = "#f7f7f7", high = "#d95f02", name = "Sharing rate", limits = c(0, 1)) +
-  facet_grid(arm ~ ., scales = "free_y", space = "free_y",
-             labeller = as_labeller(group_labels)) +
-  labs(title = "Strain sharing between participants (weeks 1-6) and each donor",
-       x = "Donor", y = NULL) +
-  theme_Publication() +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1), legend.position = "right",
-        legend.direction = "vertical", legend.key.size = unit(0.5, "cm"))
+# Participant x donor heatmap: the assignment, and that autologous participants match no donor.
+# Pooled over weeks 1-6, and separately for weeks 1 and 2.
+plot_part_donor <- function(d, title) {
+  hm <- d %>%
+    mutate(subject = factor(subject, levels = names(sort(arm_of))),
+           assigned = donor == donor_of[as.character(subject)] & !is.na(donor_of[as.character(subject)]),
+           arm = arm_of[as.character(subject)])
+  ggplot(hm, aes(donor, subject, fill = rate)) +
+    geom_tile(colour = "white", linewidth = 0.3) +
+    geom_point(data = hm %>% filter(assigned), shape = 4, size = 2.2, stroke = 0.9, colour = "grey10") +
+    scale_fill_gradient(low = SHARING_LOW, high = SHARING_HIGH, name = "Sharing rate", limits = c(0, 1)) +
+    facet_grid(arm ~ ., scales = "free_y", space = "free_y",
+               labeller = as_labeller(group_labels)) +
+    labs(title = title, x = "Donor", y = NULL) +
+    theme_Publication() +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1), legend.position = "right",
+          legend.direction = "vertical", legend.key.size = unit(0.5, "cm"))
+}
+p_hm <- plot_part_donor(part_donor, "Strain sharing between participants (weeks 1-6) and each donor")
 ggsave(file.path(out_dir, "participant_donor_heatmap.pdf"), p_hm, width = 8, height = 9)
+for (w in 1:2) {
+  d_w <- oriented(pairs, "participant", "donor") %>% filter(week_a == w) %>%
+    rate_of(subject = id_a, donor = id_b)
+  p_w <- plot_part_donor(d_w, sprintf("Strain sharing between participants (week %d) and each donor", w))
+  ggsave(file.path(out_dir, sprintf("participant_donor_heatmap_week%d.pdf", w)), p_w,
+         width = 8, height = 9)
+}
+
+# ---- Which species are shared most between donor-recipient pairs -------------------------------
+# Per SGB, the sharing rate over the matched participant-donor pairs after FMT (one observation
+# per participant-week x donor stool), next to the unrelated participant-donor pairs of the same
+# SGB. The second is the floor: a species whose strain looks the same in unrelated people (little
+# within-species diversity, or too few markers to tell strains apart) scores high in both columns
+# and says nothing about engraftment, so what to read is the gap between the two.
+MIN_OBS_SGB <- 20   # comparable observations in the matched pairs before an SGB is reported
+TOP_N_SGB <- 25
+
+#' Species label: underscores out, unnamed GGB/SGB bins marked, SGB kept where a name repeats
+species_label <- function(tax, sgb) {
+  lab <- if_else(is.na(tax), sgb, str_replace_all(tax, "_", " "))
+  lab <- if_else(str_detect(lab, "^(GGB|SGB)"), paste("unnamed", sgb), lab)
+  if_else(ave(lab, lab, FUN = length) > 1, paste(lab, sgb), lab)
+}
+
+sgb_sharing <- pd %>%
+  filter(week_a > 0, arm_of[id_a] == "Donor") %>%
+  mutate(pair = if_else(assigned, "matched", "unrelated")) %>%
+  group_by(SGB, pair) %>%
+  summarise(n_obs = n(), n_shared = sum(shared), n_subjects = n_distinct(id_a),
+            rate = n_shared / n_obs, .groups = "drop") %>%
+  pivot_wider(names_from = pair, values_from = c(n_obs, n_shared, n_subjects, rate)) %>%
+  left_join(thr, by = "SGB") %>%
+  filter(!is.na(n_obs_matched), n_obs_matched >= MIN_OBS_SGB) %>%
+  mutate(excess = rate_matched - rate_unrelated,
+         species = species_label(taxonomy, SGB)) %>%
+  arrange(desc(rate_matched))
+write_csv(sgb_sharing, file.path(out_dir, "sgb_sharing_donor_recipient.csv"))
+
+cat("\nStrains shared most between matched donor-recipient pairs (donor arm, weeks 1-6):\n")
+print(sgb_sharing %>% head(15) %>%
+        select(species, n_subjects_matched, n_obs_matched, rate_matched, rate_unrelated, excess) %>%
+        mutate(across(where(is.double), ~ round(.x, 3))), n = Inf)
+
+top_sgb <- sgb_sharing %>% head(TOP_N_SGB) %>%
+  mutate(species = fct_reorder(species, rate_matched))
+p_sgb <- ggplot(top_sgb, aes(y = species)) +
+  geom_segment(aes(x = rate_unrelated, xend = rate_matched, yend = species),
+               colour = "grey70", linewidth = 0.6) +
+  geom_point(aes(x = rate_unrelated, colour = "Unrelated donors"), size = 2.2) +
+  geom_point(aes(x = rate_matched, colour = "Assigned donor"), size = 2.6) +
+  # Participants behind the assigned-donor rate, in a column right of the panel
+  geom_text(aes(x = 1.12, label = n_subjects_matched), hjust = 0.5, size = 3, colour = "grey20") +
+  annotate("text", x = 1.12, y = TOP_N_SGB + 0.9, label = "Recipients", vjust = 0,
+           size = 3, fontface = "bold", lineheight = 0.9) +
+  scale_colour_manual(values = c("Assigned donor" = unname(ARM_COLORS["Donor"]),
+                                 "Unrelated donors" = DONOR_COLOR),
+                      breaks = c("Assigned donor", "Unrelated donors"), name = NULL) +
+  scale_x_continuous(breaks = seq(0, 1, 0.25)) +
+  coord_cartesian(xlim = c(0, 1), ylim = c(1, TOP_N_SGB), clip = "off") +
+  labs(title = sprintf("The %d species shared most between donor-recipient pairs", TOP_N_SGB),
+       x = "Strain sharing rate", y = NULL) +
+  theme_Publication() +
+  theme(legend.position = "bottom", panel.grid.major.y = element_line(colour = "grey92"),
+        plot.title = element_text(margin = margin(b = 22)),
+        plot.margin = margin(t = 5, r = 60, b = 5, l = 5))
+ggsave(file.path(out_dir, "sgb_sharing_donor_recipient.pdf"), p_sgb,
+       width = 9, height = 8, device = cairo_pdf)
+
+# ---- Source stool vs the two material preparations ------------------------------------------
+# Each FMT material was sequenced twice: homogenized (HM) and undiluted (UD). The source of a
+# material is the stool it was made from: the assigned donor in the donor arm, and the
+# participant's own week-0 stools in the autologous arm. Per material, pooled over the source's
+# replicate stools:
+#   Source vs HM, Source vs UD  does each preparation carry the source's strains?
+#   HM vs UD                    do the two preparations carry the same strains?
+# The question is whether the preparation matters, so the one test is Source vs HM against
+# Source vs UD, paired per material within each arm. HM vs UD is a different quantity (two
+# preparations, not source and preparation) and is shown for reference, not tested against them.
+PREP_LEVELS <- c("Source vs HM", "Source vs UD", "HM vs UD")
+mat_arm <- setNames(assignment$arm, assignment$material)
+mat_donor_assigned <- setNames(if_else(assignment$arm == "Donor", assignment$assigned_donor,
+                                       NA_character_), assignment$material)
+
+prep_vs_donor <- oriented(pairs, "FMT", "donor") %>%
+  filter(!is.na(mat_donor_assigned[id_a]), id_b == mat_donor_assigned[id_a]) %>%
+  rate_of(material = id_a, prep = type_a)
+# Autologous: the material FM### against the same participant's week-0 stools (FF###)
+prep_vs_self <- oriented(pairs, "FMT", "participant") %>%
+  filter(mat_arm[id_a] == "Autologous", week_b == 0, str_sub(id_a, 3) == str_sub(id_b, 3)) %>%
+  rate_of(material = id_a, prep = type_a)
+prep_vs_source <- bind_rows(prep_vs_donor, prep_vs_self) %>%
+  mutate(comparison = paste("Source vs", prep))
+
+prep_vs_prep <- oriented(pairs, "FMT", "FMT") %>%
+  filter(id_a == id_b, type_a != type_b) %>%
+  rate_of(material = id_a) %>%
+  mutate(comparison = "HM vs UD")
+
+prep <- bind_rows(prep_vs_source, prep_vs_prep) %>%
+  mutate(arm = factor(mat_arm[material], levels = arm_levels),
+         comparison = factor(comparison, levels = PREP_LEVELS))
+stopifnot(!anyNA(prep$arm), !anyNA(prep$comparison))
+write_csv(prep %>% select(material, arm, comparison, prep, n_sgb, n_shared, rate),
+          file.path(out_dir, "material_preparation_sharing.csv"))
+
+cat("\nSource stool vs material preparation (median [IQR] sharing rate):\n")
+print(prep %>% group_by(arm, comparison) %>%
+        summarise(n_materials = n(), median_n_sgb = median(n_sgb), median = median(rate),
+                  q1 = quantile(rate, 0.25), q3 = quantile(rate, 0.75), .groups = "drop") %>%
+        mutate(across(where(is.double), ~ round(.x, 3))))
+
+prep_tests <- prep %>% filter(comparison != "HM vs UD") %>%
+  select(material, arm, comparison, rate) %>%
+  pivot_wider(names_from = comparison, values_from = rate) %>%
+  filter(!is.na(`Source vs HM`), !is.na(`Source vs UD`)) %>%
+  group_by(arm) %>%
+  summarise(group1 = "Source vs HM", group2 = "Source vs UD", n = n(),
+            median_diff = median(`Source vs HM` - `Source vs UD`),
+            p = if (n() >= 3) wilcox.test(`Source vs HM`, `Source vs UD`, paired = TRUE,
+                                          exact = FALSE)$p.value else NA_real_,
+            .groups = "drop")
+write_csv(prep_tests, file.path(out_dir, "material_preparation_tests.csv"))
+cat("\nSource vs HM against Source vs UD, per arm (Wilcoxon signed rank):\n")
+print(prep_tests %>% mutate(median_diff = round(median_diff, 3), p = fmt_p(p)))
+
+# Bracket only where p < 0.05
+prep_sig <- prep_tests %>% filter(!is.na(p), p < 0.05) %>%
+  mutate(y.position = 1.02, label = paste0("p=", fmt_p(p)))
+p_prep <- ggplot(prep, aes(comparison, rate, colour = arm)) +
+  geom_boxplot(aes(fill = arm), outlier.shape = NA, width = 0.55, alpha = 0.15, linewidth = 0.4) +
+  geom_jitter(width = 0.08, height = 0, size = 1.8, alpha = 0.9)
+if (nrow(prep_sig) > 0) {
+  p_prep <- p_prep + ggpubr::stat_pvalue_manual(prep_sig, label = "label", y.position = "y.position",
+                                                tip.length = 0.01, size = 2.6, bracket.size = 0.3)
+}
+p_prep <- p_prep +
+  scale_colour_manual(values = group_colors, guide = "none") +
+  scale_fill_manual(values = group_colors, guide = "none") +
+  scale_y_continuous(breaks = seq(0, 1, 0.1), expand = expansion(mult = c(0.04, 0.04))) +
+  facet_wrap(~ arm, labeller = as_labeller(group_labels)) +
+  labs(title = "Source stool and the two preparations of the FMT material",
+       x = NULL, y = "Strain sharing rate") +
+  theme_Publication()
+ggsave(file.path(out_dir, "material_preparation_sharing.pdf"), p_prep, width = 8, height = 5)
 
 # ---- Where each strain came from (donor arm) ---------------------------------------------------------
 # For each participant-week and SGB that can be compared with both the material and the
@@ -307,8 +454,7 @@ write_csv(origin, file.path(out_dir, "strain_origin_per_sgb.csv"))
 
 ORIGIN_LEVELS <- c("From the material only", "Both (same strain in each)",
                    "Already present at baseline", "Neither")
-ORIGIN_COLORS <- c("From the material only" = "#d95f02", "Both (same strain in each)" = "#7570b3",
-                   "Already present at baseline" = "#1b9e77", "Neither" = "grey80")
+# ORIGIN_COLORS comes from scripts/assets/palettes.R
 origin_summary <- origin %>% group_by(arm, week, subject) %>%
   mutate(n_sgb = n()) %>% group_by(arm, week, origin) %>%
   summarise(n = n(), .groups = "drop") %>% group_by(arm, week) %>%
