@@ -21,12 +21,19 @@ suppressMessages({
 source("scripts/assets/pk_equations.R")
 source("scripts/assets/stats.R")
 source("scripts/assets/theme_publication.R")
+source("scripts/assets/palettes.R")
 
 # Plot labels: readable names and consistent colors.
 VISIT_LABELS <- c(baseline = "Baseline (wk0)", week6 = "Week 6 (wk6)")
 GROUP_LABELS <- c(Autologous = "Autologous FMT", Donor = "Donor FMT")
-GROUP_COLORS <- c(Autologous = "#1b9e77", Donor = "#d95f02")
-VISIT_COLORS <- c(baseline = "#4477AA", week6 = "#CC6677")
+# Arm hue, visit lightness (scripts/assets/palettes.R)
+GROUP_COLORS <- ARM_COLORS
+GROUP_VISIT_COLORS <- arm_visit_colors(VISIT_LEVELS)
+GROUP_VISIT_LABELS <- setNames(paste(GROUP_LABELS[sub("_.*", "", names(GROUP_VISIT_COLORS))],
+                                     VISIT_LABELS[sub(".*?_", "", names(GROUP_VISIT_COLORS))], sep = ", "),
+                               names(GROUP_VISIT_COLORS))
+VISIT_LINETYPES <- c(baseline = "dashed", week6 = "solid")
+GROUP_VISIT_LINE_COLORS <- arm_visit_colors(VISIT_LEVELS, idx = c(2, 3))
 FINE_T_GROUP <- seq(0, 400, by = 2)
 # Inclusion cutoff for the plots and statistics
 R2_INCLUDE_MIN <- 0.7
@@ -79,16 +86,17 @@ if (nrow(excluded) > 0) { cat("\nExcluded curves:\n"); print(as.data.frame(exclu
 
 vd_data <- fits %>% filter(completed) %>% distinct(subject_id, group, visit, sex, Vd)
 
-p_vd <- ggplot(vd_data, aes(group, Vd, fill = visit)) +
+p_vd <- ggplot(vd_data, aes(group, Vd, fill = paste(group, visit, sep = "_"))) +
   geom_boxplot(outlier.shape = NA, alpha = 0.7, width = 0.5, position = position_dodge(width = 0.6)) +
   # group = visit keeps two dodge slots when shape = sex
   geom_jitter(aes(shape = sex, group = visit), position = position_jitterdodge(jitter.width = 0.08, dodge.width = 0.6),
               size = 1.8, alpha = 0.8, color = "black") +
   scale_x_discrete(labels = GROUP_LABELS) +
-  scale_fill_manual(values = VISIT_COLORS, labels = VISIT_LABELS, name = NULL) +
+  scale_fill_manual(values = GROUP_VISIT_COLORS, labels = GROUP_VISIT_LABELS, name = NULL) +
+  guides(fill = guide_legend(nrow = 2, byrow = TRUE, override.aes = list(shape = NA))) +
   labs(title = "Extracellular fluid volume",
        x = NULL, y = "Vd (L)", shape = "Sex") +
-  theme_Publication()
+  theme_Publication() + theme(legend.box = "vertical")
 
 ggsave(file.path(OUT_DIR, "group_vd_boxplot.pdf"), p_vd, width = 6, height = 5, dpi = 150)
 cat("\nSaved", file.path(OUT_DIR, "group_vd_boxplot.pdf"), "\n")
@@ -178,7 +186,7 @@ plot_param_boxplot <- function(param_name) {
   d <- box_data %>% filter(parameter == param_name)
   if (nrow(d) == 0) return(NULL)
   ann <- param_tests %>% filter(parameter == param_name)
-  ggplot(d, aes(visit, value, fill = visit)) +
+  ggplot(d, aes(visit, value, fill = paste(group, visit, sep = "_"))) +
     geom_boxplot(outlier.shape = NA, alpha = 0.7, width = 0.5) +
     geom_line(aes(group = subject_id), color = "grey60", linewidth = 0.3, alpha = 0.7) +
     geom_point(size = 1.2, alpha = 0.6, color = "black") +
@@ -188,7 +196,7 @@ plot_param_boxplot <- function(param_name) {
     # ka on a log axis
     (if (param_name == "ka") scale_y_log10(expand = expansion(mult = c(0.05, 0.15)))
      else scale_y_continuous(expand = expansion(mult = c(0.05, 0.15)))) +
-    scale_fill_manual(values = VISIT_COLORS, labels = VISIT_LABELS, name = NULL) +
+    scale_fill_manual(values = GROUP_VISIT_COLORS, guide = "none") +
     labs(subtitle = interaction_subtitle(ann), title = PARAM_LABELS[[param_name]], x = NULL, y = NULL) +
     theme_Publication()
 }
@@ -317,13 +325,15 @@ plot_group_curves <- function(stat) {
   curves <- curves %>% mutate(group = factor(group, levels = GROUP_LEVELS), visit = factor(visit, levels = VISIT_LEVELS))
 
   cols <- CURVE_STATS[[stat]]$cols
-  ggplot(curves, aes(time_min, .data[[cols[1]]], color = visit, fill = visit)) +
+  ggplot(curves, aes(time_min, .data[[cols[1]]], color = paste(group, visit, sep = "_"), fill = paste(group, visit, sep = "_"))) +
     geom_ribbon(aes(ymin = .data[[cols[2]]], ymax = .data[[cols[3]]]), alpha = 0.2, color = NA) +
-    geom_line(linewidth = 0.9) +
+    geom_line(aes(linetype = visit), linewidth = 0.9) +
     facet_wrap(vars(group), nrow = 1, labeller = labeller(group = GROUP_LABELS)) +
     scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.05))) +
-    scale_color_manual(values = VISIT_COLORS, labels = VISIT_LABELS, name = NULL) +
-    scale_fill_manual(values = VISIT_COLORS, labels = VISIT_LABELS, name = NULL) +
+    scale_color_manual(values = GROUP_VISIT_LINE_COLORS, guide = "none") +
+    scale_fill_manual(values = GROUP_VISIT_LINE_COLORS, guide = "none") +
+    scale_linetype_manual(values = VISIT_LINETYPES, labels = VISIT_LABELS, name = NULL) +
+    guides(linetype = guide_legend(keywidth = unit(1.2, "cm"))) +
     labs(title = paste0(CURVE_STATS[[stat]]$title, ": baseline vs week 6"),
          x = "Time (min)", y = "Concentration (mg/L)") +
     theme_Publication()
@@ -402,7 +412,7 @@ METRIC_LABELS <- c(AUC = "AUC (mg*min/L)", Cmax = "Cmax (mg/L)", Tmax = "Tmax (m
 
 for (metric in names(METRIC_LABELS)) {
   ann <- metric_tests %>% filter(metric == !!metric)
-  p <- ggplot(metrics_completed, aes(visit, .data[[metric]], fill = visit)) +
+  p <- ggplot(metrics_completed, aes(visit, .data[[metric]], fill = paste(group, visit, sep = "_"))) +
     geom_boxplot(outlier.shape = NA, alpha = 0.7, width = 0.5) +
     geom_line(aes(group = subject_id), color = "grey60", linewidth = 0.3, alpha = 0.7) +
     geom_point(size = 1.2, alpha = 0.6, color = "black") +
@@ -410,7 +420,7 @@ for (metric in names(METRIC_LABELS)) {
     facet_wrap(vars(group), nrow = 1, scales = "free_y", labeller = labeller(group = GROUP_LABELS)) +
     scale_x_discrete(labels = VISIT_LABELS) +
     scale_y_continuous(expand = expansion(mult = c(0.05, 0.15))) +
-    scale_fill_manual(values = VISIT_COLORS, labels = VISIT_LABELS, name = NULL) +
+    scale_fill_manual(values = GROUP_VISIT_COLORS, guide = "none") +
     labs(subtitle = interaction_subtitle(ann), title = metric, x = NULL, y = METRIC_LABELS[[metric]]) +
     theme_Publication()
   out_path <- file.path(OUT_DIR, sprintf("group_curve_%s_boxplot.pdf", tolower(metric)))

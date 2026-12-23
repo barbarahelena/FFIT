@@ -8,6 +8,7 @@
 suppressPackageStartupMessages({ library(dplyr); library(tidyr); library(readr); library(purrr); library(ggplot2); library(grid); library(ggthemes) })
 source("scripts/assets/model_12C.R")   # make_visit(), pred_visit(), fit_alone() and fit_shared()
 source("scripts/assets/theme_publication.R")
+source("scripts/assets/palettes.R")
 
 OUT_DIR <- "results/01_shared_kel"; dir.create(file.path(OUT_DIR, "plots_individual"), showWarnings = FALSE, recursive = TRUE)
 N_CORES <- as.integer(Sys.getenv("FFIT_N_CORES", unset = 1))
@@ -42,7 +43,7 @@ plot_pair <- function(vs, best, alone, row) {
     geom_text(data = ann, aes(x = Inf, y = Inf, label = label), hjust = 1.05, vjust = 1.3, size = 2.5) +
     facet_wrap(vars(factor(visit, levels = VISITS))) +
     scale_linetype_manual(values = c("one kel per subject" = "solid", "visit fitted alone" = "dashed"), name = NULL) +
-    scale_color_manual(values = c("one kel per subject" = "steelblue", "visit fitted alone" = "grey50"), name = NULL) +
+    scale_color_manual(values = c("one kel per subject" = FIT_COLORS[["primary"]], "visit fitted alone" = FIT_COLORS[["secondary"]]), name = NULL) +
     guides(linetype = guide_legend(keywidth = unit(1.2, "cm")), color = guide_legend(keywidth = unit(1.2, "cm"))) +
     labs(title = paste(row$subject_id, "-", row$group), x = "Time (min)", y = "Concentration (mg/L, baseline-corrected)",
          subtitle = sprintf("kel = %.4f /min (t1/2 %.0f min) | AIC alone single/two wave: %s", row$kel_shared, log(2) / row$kel_shared, aic_txt)) +
